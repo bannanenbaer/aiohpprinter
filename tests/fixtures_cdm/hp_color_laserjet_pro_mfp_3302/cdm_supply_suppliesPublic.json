@@ -1,0 +1,173 @@
+{
+  "suppliesList": [
+    {
+      "approximatePagesRemainingDisplaySymbol": "depleted",
+      "brand": "HP    ",
+      "capacity": 600,
+      "capacityUnit": "pages",
+      "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
+      "cartridgeConfiguration": "toner",
+      "cartridgeIndex": "MNDN VMXL",
+      "colors": [
+        "K"
+      ],
+      "isGenuineHP": "true",
+      "isRefilled": "false",
+      "isUsed": "false",
+      "lastUsedDate": "2026-11-09T00:00:00Z",
+      "levelState": "veryLow",
+      "manufactureDate": "2025-11-11T00:00:00Z",
+      "orderPartNumber": "W2190A",
+      "orderSelectabilityNumber": "219A",
+      "percentLifeDisplaySymbol": "depleted",
+      "productNumber": "HP 219 (W2190) Introductory",
+      "region": 2,
+      "selectabilityNumber": "HP 219 (W2190) Introductory",
+      "serialNumber": "10000000",
+      "slot": 1,
+      "slotIdentifier": 1,
+      "stateReasons": [
+        "veryLowWarning"
+      ],
+      "supplyAgentType": "marking",
+      "supplyColorCode": "K",
+      "supplyState": "warning",
+      "supplyType": "tonerCartridge",
+      "supplyUniqueId": "redacted0",
+      "supportedParts": [
+        {
+          "productNumber": "W2190A",
+          "selectabilityNumber": "219A"
+        }
+      ],
+      "warrantyStatus": "outOfWarranty"
+    },
+    {
+      "approximatePagesRemainingDisplaySymbol": "depleted",
+      "brand": "HP    ",
+      "capacity": 500,
+      "capacityUnit": "pages",
+      "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
+      "cartridgeConfiguration": "toner",
+      "cartridgeIndex": "MNDN VMXL",
+      "colors": [
+        "C"
+      ],
+      "isGenuineHP": "true",
+      "isRefilled": "false",
+      "isUsed": "false",
+      "lastUsedDate": "2026-11-09T00:00:00Z",
+      "levelState": "veryLow",
+      "manufactureDate": "2025-11-16T00:00:00Z",
+      "orderPartNumber": "W2191A",
+      "orderSelectabilityNumber": "219A",
+      "percentLifeDisplaySymbol": "depleted",
+      "productNumber": "HP 219 (W2191) Introductory",
+      "region": 2,
+      "selectabilityNumber": "HP 219 (W2191) Introductory",
+      "serialNumber": "10000001",
+      "slot": 2,
+      "slotIdentifier": 2,
+      "stateReasons": [
+        "veryLowWarning"
+      ],
+      "supplyAgentType": "marking",
+      "supplyColorCode": "C",
+      "supplyState": "warning",
+      "supplyType": "tonerCartridge",
+      "supplyUniqueId": "redacted1",
+      "supportedParts": [
+        {
+          "productNumber": "W2191A",
+          "selectabilityNumber": "219A"
+        }
+      ],
+      "warrantyStatus": "outOfWarranty"
+    },
+    {
+      "approximatePagesRemainingDisplaySymbol": "depleted",
+      "brand": "HP    ",
+      "capacity": 500,
+      "capacityUnit": "pages",
+      "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
+      "cartridgeConfiguration": "toner",
+      "cartridgeIndex": "MNDN VMXL",
+      "colors": [
+        "M"
+      ],
+      "isGenuineHP": "true",
+      "isRefilled": "false",
+      "isUsed": "false",
+      "lastUsedDate": "2026-11-09T00:00:00Z",
+      "levelState": "veryLow",
+      "manufactureDate": "2025-11-07T00:00:00Z",
+      "orderPartNumber": "W2193A",
+      "orderSelectabilityNumber": "219A",
+      "percentLifeDisplaySymbol": "depleted",
+      "productNumber": "HP 219 (W2193) Introductory",
+      "region": 2,
+      "selectabilityNumber": "HP 219 (W2193) Introductory",
+      "serialNumber": "10000002",
+      "slot": 3,
+      "slotIdentifier": 3,
+      "stateReasons": [
+        "veryLowWarning"
+      ],
+      "supplyAgentType": "marking",
+      "supplyColorCode": "M",
+      "supplyState": "warning",
+      "supplyType": "tonerCartridge",
+      "supplyUniqueId": "redacted2",
+      "supportedParts": [
+        {
+          "productNumber": "W2193A",
+          "selectabilityNumber": "219A"
+        }
+      ],
+      "warrantyStatus": "outOfWarranty"
+    },
+    {
+      "approximatePagesRemainingDisplaySymbol": "depleted",
+      "brand": "HP    ",
+      "capacity": 500,
+      "capacityUnit": "pages",
+      "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
+      "cartridgeConfiguration": "toner",
+      "cartridgeIndex": "MNDN VMXL",
+      "colors": [
+        "Y"
+      ],
+      "isGenuineHP": "true",
+      "isRefilled": "false",
+      "isUsed": "false",
+      "lastUsedDate": "2026-11-09T00:00:00Z",
+      "levelState": "veryLow",
+      "manufactureDate": "2025-11-14T00:00:00Z",
+      "orderPartNumber": "W2192A",
+      "orderSelectabilityNumber": "219A",
+      "percentLifeDisplaySymbol": "depleted",
+      "productNumber": "HP 219 (W2192) Introductory",
+      "region": 2,
+      "selectabilityNumber": "HP 219 (W2192) Introductory",
+      "serialNumber": "10000003",
+      "slot": 4,
+      "slotIdentifier": 4,
+      "stateReasons": [
+        "veryLowWarning"
+      ],
+      "supplyAgentType": "marking",
+      "supplyColorCode": "Y",
+      "supplyState": "warning",
+      "supplyType": "tonerCartridge",
+      "supplyUniqueId": "redacted3",
+      "supportedParts": [
+        {
+          "productNumber": "W2192A",
+          "selectabilityNumber": "219A"
+        }
+      ],
+      "warrantyStatus": "outOfWarranty"
+    }
+  ],
+  "version": "1.5.0"
+}

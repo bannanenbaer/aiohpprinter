@@ -1,0 +1,58 @@
+{
+  "version": "1.4.0",
+  "printUsage": {
+    "impressions": {
+      "monochrome": 256,
+      "color": 570,
+      "blankSides": 48,
+      "total": 826
+    },
+    "printOtherImpressions": {
+      "monochrome": 256,
+      "color": 447,
+      "blankSides": 47,
+      "total": 703
+    },
+    "copyImpressions": {
+      "monochrome": 0,
+      "color": 123,
+      "blankSides": 1,
+      "total": 123
+    },
+    "faxInImpressions": {
+      "monochrome": 0,
+      "color": 0,
+      "blankSides": 0,
+      "total": 0
+    },
+    "sheets": {
+      "total": 584,
+      "simplex": 294,
+      "duplex": 290
+    }
+  },
+  "scanUsage": {
+    "totalImages": 337,
+    "copyImages": 118,
+    "faxImages": 0,
+    "sendImages": 219,
+    "adfImages": 271
+  },
+  "faxUsage": {
+    "receivedFromPcImages": 0,
+    "sentAnalogImages": 0,
+    "receivedAnalogImages": 0,
+    "archivedAnalogReceivedImages": 0
+  },
+  "jobUsage": {
+    "lastJobSequenceId": 553,
+    "emailJobCount": 1,
+    "sendFaxJobCount": 0,
+    "copyJobCount": 57,
+    "printJobCount": 393,
+    "receiveFaxJobCount": 0,
+    "networkFolderJobCount": 0,
+    "internalStorageJobCount": 0,
+    "removalStorageJobCount": 0
+  }
+}

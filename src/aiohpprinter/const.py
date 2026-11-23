@@ -25,6 +25,14 @@ ENDPOINT_NET_APPS_SECURE = "/DevMgmt/NetAppsSecureDyn.xml"
 ENDPOINT_IO_CONFIG = "/DevMgmt/IOConfigDyn.xml"
 ENDPOINT_PRODUCT_LOGS = "/DevMgmt/ProductLogsDyn.xml"
 
+# JSON "CDM" endpoints of newer HP firmware that dropped `/DevMgmt/*.xml`
+# (for example the HP Color LaserJet Pro MFP 3301-3304 family). All of these
+# answer without authentication.
+ENDPOINT_CDM_STATUS = "/cdm/system/v1/status"
+ENDPOINT_CDM_IDENTITY = "/cdm/system/v1/identity"
+ENDPOINT_CDM_SUPPLIES = "/cdm/supply/v1/suppliesPublic"
+ENDPOINT_CDM_LIFETIME_COUNTERS = "/cdm/deviceUsage/v1/lifetimeCounters"
+
 # A small number of endpoints (observed on `/IoMgmt/Adapters`) answer with a
 # JSON body instead of XML, using either of these content types.
 JSON_CONTENT_TYPES = frozenset({"application/javascript", "application/json"})

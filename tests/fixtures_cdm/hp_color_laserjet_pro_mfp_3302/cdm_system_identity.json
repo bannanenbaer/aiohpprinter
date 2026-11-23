@@ -1,0 +1,27 @@
+{
+  "countryRegion": "DE",
+  "derivativeNumber": "0x55",
+  "deviceLanguage": "de",
+  "deviceUuid": "00000000-0000-0000-0000-000000000000",
+  "firmwareCompatibilityId": "706D66-0010",
+  "firmwareDateCode": "202606111700",
+  "firmwareRelease": "6.28.3",
+  "firmwareVersion": "6.28.3.30-202606111700",
+  "minRollbackFirmwareRevision": "6.28.0.2379",
+  "installDate": "2026-01-24T18:13:29Z",
+  "makeAndModel": {
+    "base": "HP Color LaserJet Pro MFP 3302",
+    "family": "HP Color LaserJet Pro MFP 3301-3304 3388",
+    "name": "HP Color LaserJet Pro MFP 3302"
+  },
+  "manufacturer": "HP",
+  "productNumber": "759V2A",
+  "recoveryFirmwareDateCode": "202503181735",
+  "recoveryFirmwareRelease": "6.17.5",
+  "recoveryFirmwareVersion": "6.17.5.40-202503181735",
+  "serialNumber": "VNF0000000",
+  "serviceId": "07024",
+  "skuIdentifier": "3302fdwg",
+  "managementProfile": "mpLaserDistributed",
+  "version": "1.6.0"
+}

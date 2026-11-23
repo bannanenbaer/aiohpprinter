@@ -12,6 +12,14 @@ functions are plain synchronous callables. Each takes the dict produced by
 from __future__ import annotations
 
 from .adapter import parse_adapters
+from .cdm import (
+    parse_cdm_consumables,
+    parse_cdm_copy_usage,
+    parse_cdm_device,
+    parse_cdm_printer_usage,
+    parse_cdm_scanner_usage,
+    parse_cdm_status,
+)
 from .consumable import parse_consumables, parse_genuine_supplies_only
 from .device import parse_device
 from .eprint import parse_eprint
@@ -29,6 +37,12 @@ from .wifi import parse_wifi
 
 __all__ = [
     "parse_adapters",
+    "parse_cdm_consumables",
+    "parse_cdm_copy_usage",
+    "parse_cdm_device",
+    "parse_cdm_printer_usage",
+    "parse_cdm_scanner_usage",
+    "parse_cdm_status",
     "parse_consumables",
     "parse_copy_usage",
     "parse_device",

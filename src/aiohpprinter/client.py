@@ -16,6 +16,10 @@ from .const import (
     DEFAULT_SSL_PORT,
     DEFAULT_TIMEOUT,
     ENDPOINT_ADAPTERS,
+    ENDPOINT_CDM_IDENTITY,
+    ENDPOINT_CDM_LIFETIME_COUNTERS,
+    ENDPOINT_CDM_STATUS,
+    ENDPOINT_CDM_SUPPLIES,
     ENDPOINT_CONSUMABLE_CONFIG,
     ENDPOINT_EPRINT_CONFIG,
     ENDPOINT_IO_CONFIG,
@@ -37,6 +41,12 @@ from .exceptions import (
 from .models import HpPrinterData
 from .parsers import (
     parse_adapters,
+    parse_cdm_consumables,
+    parse_cdm_copy_usage,
+    parse_cdm_device,
+    parse_cdm_printer_usage,
+    parse_cdm_scanner_usage,
+    parse_cdm_status,
     parse_consumables,
     parse_copy_usage,
     parse_device,
@@ -103,11 +113,21 @@ class HpPrinter:
         )
         self._timeout = timeout
         self._session = session
+        # `None` until detected: whether the printer only speaks the JSON CDM API.
+        self._cdm: bool | None = None
 
     @property
     def base_url(self) -> str:
         """Return the printer's EWS base URL."""
         return str(self._base_url)
+
+    @property
+    def uses_cdm(self) -> bool | None:
+        """Return whether the printer is served through the JSON CDM API.
+
+        `None` until the first successful :meth:`status` call detected it.
+        """
+        return self._cdm
 
     async def is_online(self) -> bool:
         """Return whether the printer currently responds to status requests.
@@ -126,18 +146,48 @@ class HpPrinter:
 
     async def device(self) -> HpPrinterDevice:
         """Fetch printer identity information."""
-        document = await self._request(ENDPOINT_PRODUCT_CONFIG)
+        if self._cdm:
+            return parse_cdm_device(await self._request(ENDPOINT_CDM_IDENTITY))
+
+        try:
+            document = await self._request(ENDPOINT_PRODUCT_CONFIG)
+        except HpPrinterHttpError as ex:
+            if self._cdm is False or ex.status != 404:  # noqa: PLR2004
+                raise
+            device = parse_cdm_device(await self._request(ENDPOINT_CDM_IDENTITY))
+            self._cdm = True
+            return device
 
         return parse_device(document)
 
     async def status(self) -> HpPrinterStatus:
-        """Fetch the printer's current operational status."""
-        document = await self._request(ENDPOINT_PRODUCT_STATUS)
+        """Fetch the printer's current operational status.
 
+        Printers whose firmware dropped ``/DevMgmt/ProductStatusDyn.xml``
+        (HTTP 404) are retried on the JSON CDM status endpoint; the protocol
+        that answered is remembered for every later request.
+        """
+        if self._cdm:
+            return parse_cdm_status(await self._request(ENDPOINT_CDM_STATUS))
+
+        try:
+            document = await self._request(ENDPOINT_PRODUCT_STATUS)
+        except HpPrinterHttpError as ex:
+            if self._cdm is False or ex.status != 404:  # noqa: PLR2004
+                raise
+            status = parse_cdm_status(await self._request(ENDPOINT_CDM_STATUS))
+            self._cdm = True
+            _LOGGER.debug("%s speaks the CDM API", self._base_url)
+            return status
+
+        self._cdm = False
         return parse_status(document)
 
     async def consumables(self) -> dict[str, HpConsumable]:
         """Fetch the merged ink/toner consumables, keyed by `consumable_id`."""
+        if self._cdm:
+            return parse_cdm_consumables(await self._request(ENDPOINT_CDM_SUPPLIES))
+
         config_document = await self._request(ENDPOINT_CONSUMABLE_CONFIG)
         usage_document = await self._request(ENDPOINT_PRODUCT_USAGE)
 
@@ -254,6 +304,9 @@ class HpPrinter:
         except HpPrinterError:
             return HpPrinterData(online=False)
 
+        if self._cdm:
+            return await self._update_cdm(status)
+
         usage_document = await self._safe_request(ENDPOINT_PRODUCT_USAGE)
         config_document = await self._safe_request(ENDPOINT_CONSUMABLE_CONFIG)
 
@@ -291,6 +344,21 @@ class HpPrinter:
             wifi=await self._safe(self.wifi),
             io_config=await self._safe(self.io_config),
             logs=await self._safe(self.logs),
+        )
+
+    async def _update_cdm(self, status: HpPrinterStatus) -> HpPrinterData:
+        """Collect everything a CDM-only printer answers without authentication."""
+        supplies = await self._safe_request(ENDPOINT_CDM_SUPPLIES)
+        counters = await self._safe_request(ENDPOINT_CDM_LIFETIME_COUNTERS)
+
+        return HpPrinterData(
+            online=True,
+            device=await self._safe(self.device),
+            status=status,
+            consumables=parse_cdm_consumables(supplies) if supplies else {},
+            printer_usage=parse_cdm_printer_usage(counters) if counters else None,
+            scanner_usage=parse_cdm_scanner_usage(counters) if counters else None,
+            copy_usage=parse_cdm_copy_usage(counters) if counters else None,
         )
 
     async def _safe[T](self, func: Callable[[], Awaitable[T]]) -> T | None:
