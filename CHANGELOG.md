@@ -1,5 +1,18 @@
 # Changelog
 
+## v3.7.1 (2026-11-30)
+
+### Documentation
+
+- Contrib-readme-action has updated readme ([`4c84da8`](https://github.com/chemelli74/aiohpprinter/commit/4c84da87a1922ffa81a287ff382d46e73caa6343))
+- Contrib-readme-action has updated readme ([`208f614`](https://github.com/chemelli74/aiohpprinter/commit/208f6149fe3725fa897997ab491c470b4f69c7fc))
+
+
+### Bug fixes
+
+- Use first known status category when parsing device status ([`b4ee723`](https://github.com/chemelli74/aiohpprinter/commit/b4ee7231eb2e36139d58b632e93a27701f132724))
+
+
 ## v3.7.0 (2026-11-07)
 
 ### Features
