@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from aiohpprinter.models import HpPrinterStatus
 from aiohpprinter.xml import get_path
 
-from .common import first, first_text, text
+from .common import as_list, first, first_text, text
 
 if TYPE_CHECKING:
     from typing import Any
@@ -18,13 +18,27 @@ if TYPE_CHECKING:
 _ROOT_PATH = "ProductStatusDyn.Status"
 
 
+# Informational entries some firmware lists before the device state.
+_INFORMATIONAL_CATEGORIES = {"genuinehp"}
+
+
 def parse_status(document: dict[str, Any]) -> HpPrinterStatus:
     """Build status data from a parsed `ProductStatusDyn` document.
 
     A printer may report more than one `Status` entry (for example one per
-    active job); the first one carries the overall `StatusCategory`.
+    active job); the first non-informational one carries the overall
+    `StatusCategory`. If every entry is informational, the first is used.
     """
-    status = first(get_path(document, _ROOT_PATH))
+    entries = as_list(get_path(document, _ROOT_PATH))
+    status = next(
+        (
+            entry
+            for entry in entries
+            if (text(entry, "StatusCategory") or "").lower()
+            not in _INFORMATIONAL_CATEGORIES
+        ),
+        first(entries),
+    )
 
     device_status = text(status, "StatusCategory")
 

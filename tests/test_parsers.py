@@ -153,6 +153,38 @@ def test_status_uses_first_entry_when_the_printer_reports_several() -> None:
     assert status.device_status == "processing"
 
 
+@pytest.mark.parametrize(
+    ("entries", "expected_status", "expected_message"),
+    [
+        pytest.param(
+            "<Status><StatusCategory>genuineHP</StatusCategory></Status>"
+            "<Status><StatusCategory>inPowerSave</StatusCategory>"
+            '<LocString lang="en">Power Save</LocString></Status>',
+            "inpowersave",
+            "Power Save",
+            id="informational-then-real",
+        ),
+        pytest.param(
+            "<Status><StatusCategory>genuineHP</StatusCategory>"
+            '<LocString lang="en">First</LocString></Status>'
+            "<Status><StatusCategory>genuineHP</StatusCategory>"
+            '<LocString lang="en">Second</LocString></Status>',
+            "genuinehp",
+            "First",
+            id="only-informational",
+        ),
+    ],
+)
+def test_status_skips_informational_entries(
+    entries: str, expected_status: str, expected_message: str
+) -> None:
+    """Informational `genuineHP` entries are skipped in favour of the real status."""
+    document = parse_document(f"<ProductStatusDyn>{entries}</ProductStatusDyn>")
+    status = parse_status(document)
+    assert status.device_status == expected_status
+    assert status.message == expected_message
+
+
 def test_status_missing_document_section_is_none() -> None:
     """A `ProductStatusDyn` document without a `Status` section is tolerated."""
     status = parse_status(parse_document("<ProductStatusDyn/>"))
