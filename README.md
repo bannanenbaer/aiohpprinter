@@ -241,17 +241,17 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/tr4nt0r">
-                    <img src="https://avatars.githubusercontent.com/u/4445816?v=4" width="100;" alt="tr4nt0r"/>
-                    <br />
-                    <sub><b>Manu</b></sub>
-                </a>
-            </td>
-            <td align="center">
                 <a href="https://github.com/neyzm">
                     <img src="https://avatars.githubusercontent.com/u/3879349?v=4" width="100;" alt="neyzm"/>
                     <br />
                     <sub><b>neyzm</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/tr4nt0r">
+                    <img src="https://avatars.githubusercontent.com/u/4445816?v=4" width="100;" alt="tr4nt0r"/>
+                    <br />
+                    <sub><b>Manu</b></sub>
                 </a>
             </td>
 		</tr>
