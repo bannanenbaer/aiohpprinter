@@ -165,7 +165,7 @@ async def test_adapters_via_json_content_type(
     payload = (
         '{"Adapters": {"Adapter": [{"HardwareConfig": '
         '{"Name": "Wifi1", "DeviceConnectivityPortType": "EmbeddedWifi", '
-        '"IsConnected": "true"}}]}}'
+        '"MacAddress": "7C4D8F000001", "IsConnected": "true"}}]}}'
     )
     printer = await make_printer(
         {"/IoMgmt/Adapters": RouteResponse(body=payload, content_type=content_type)}
@@ -174,7 +174,10 @@ async def test_adapters_via_json_content_type(
 
     assert adapters == [
         HpAdapter(
-            name="Wifi1", connectivity_port_type="EmbeddedWifi", is_connected=True
+            name="Wifi1",
+            connectivity_port_type="EmbeddedWifi",
+            is_connected=True,
+            mac_address="7C4D8F000001",
         )
     ]
 

@@ -201,17 +201,26 @@
     {
       "name": "eth0",
       "connectivity_port_type": "ethernet",
-      "is_connected": true
+      "is_connected": true,
+      "mac_address": "REDACTED",
+      "signal_strength": null,
+      "signal_dbm": null
     },
     {
       "name": "wifi0",
       "connectivity_port_type": "wifiEmbedded",
-      "is_connected": false
+      "is_connected": false,
+      "mac_address": "REDACTED",
+      "signal_strength": null,
+      "signal_dbm": null
     },
     {
       "name": "wifiUAP",
       "connectivity_port_type": "wifiEmbedded",
-      "is_connected": null
+      "is_connected": null,
+      "mac_address": "REDACTED",
+      "signal_strength": null,
+      "signal_dbm": null
     }
   ],
   "eprint": {
