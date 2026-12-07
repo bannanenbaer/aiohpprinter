@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.8.0 (2026-12-07)
+
+### Features
+
+- Expose network adapter mac address and wi-fi signal strength ([`af34363`](https://github.com/chemelli74/aiohpprinter/commit/af343639d94dcf174bfd9f0b258ddd985c724b25))
+
+
+### Documentation
+
+- Contrib-readme-action has updated readme ([`a9e3afb`](https://github.com/chemelli74/aiohpprinter/commit/a9e3afb3451d4720a6e2a98ae97558d676d7fbfa))
+
+
 ## v3.7.1 (2026-11-30)
 
 ### Documentation
