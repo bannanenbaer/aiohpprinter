@@ -12,10 +12,16 @@ The endpoints parsed here answer without authentication:
 - ``/cdm/system/v1/identity`` - model, serial number, firmware.
 - ``/cdm/supply/v1/suppliesPublic`` - ink/toner supplies (level state,
   order part number, capacity; no percentage).
-- ``/cdm/deviceUsage/v1/lifetimeCounters`` - page and scan counters.
+- ``/cdm/deviceUsage/v1/lifetimeCounters`` - page, scan and fax counters.
 
 They map onto the same models as the XML endpoints, so callers do not need
-to know which protocol a printer speaks.
+to know which protocol a printer speaks. A model field is only filled where
+the CDM value means the same as its XML counterpart; everything else stays
+`None` (for example a consumable's ``family_name``, ``usage_state`` and
+``max_capacity``, whose CDM look-alikes ``productNumber``, ``supplyState``
+and a page-based ``capacity`` mean something else). The scan application
+counters (:class:`~aiohpprinter.models.HpScanUsage`) have no CDM
+counterpart at all.
 """
 
 from __future__ import annotations
@@ -26,6 +32,7 @@ from typing import TYPE_CHECKING
 from aiohpprinter.models import (
     HpConsumable,
     HpCopyUsage,
+    HpFaxUsage,
     HpPrinterDevice,
     HpPrinterStatus,
     HpPrinterUsage,
@@ -33,10 +40,14 @@ from aiohpprinter.models import (
 )
 from aiohpprinter.xml import get_path
 
-from .common import as_list
+from .common import as_list, integer, text, timestamp
 
 if TYPE_CHECKING:
     from typing import Any
+
+#: ``supplyType`` values of ink/toner supplies; other supplies (imaging
+#: drums, toner collection units, ...) are not consumables in this model.
+CDM_MARKING_SUPPLY_TYPES = frozenset({"inkCartridge", "tonerCartridge"})
 
 
 def parse_cdm_status(document: dict[str, Any]) -> HpPrinterStatus:
@@ -68,17 +79,19 @@ def parse_cdm_device(document: dict[str, Any]) -> HpPrinterDevice:
 
 
 def parse_cdm_consumables(document: dict[str, Any]) -> dict[str, HpConsumable]:
-    """Build consumables, keyed by color label code, from ``suppliesPublic``.
+    """Build ink/toner consumables, keyed by color code, from ``suppliesPublic``.
 
-    Only ``supplyType`` values for ink/toner are returned; the public
-    endpoint has no percentage, so ``percentage_level_remaining`` stays
-    `None` and ``state`` carries the level state (``"ok"``, ``"low"``,
-    ``"veryLow"``, ...).
+    Only supplies whose ``supplyType`` is in :data:`CDM_MARKING_SUPPLY_TYPES`
+    are returned. The public endpoint has no percentage, so
+    ``percentage_level_remaining`` stays `None` and ``state`` carries the
+    level state (``"ok"``, ``"low"``, ``"veryLow"``, ...).
     """
     consumables: dict[str, HpConsumable] = {}
 
     for item in as_list(get_path(document, "suppliesList")):
         if not isinstance(item, dict):
+            continue
+        if text(item, "supplyType") not in CDM_MARKING_SUPPLY_TYPES:
             continue
         consumable_id = text(item, "supplyColorCode")
         if consumable_id is None:
@@ -86,19 +99,15 @@ def parse_cdm_consumables(document: dict[str, Any]) -> dict[str, HpConsumable]:
 
         consumables[consumable_id] = HpConsumable(
             consumable_id=consumable_id,
-            consumable_type=text(item, "cartridgeConfiguration")
-            or text(item, "supplyType"),
+            consumable_type=text(item, "cartridgeConfiguration"),
             state=text(item, "levelState"),
-            usage_state=text(item, "supplyState"),
-            brand=(text(item, "brand") or "").strip() or None,
+            brand=text(item, "brand"),
             station=text(item, "slot"),
-            max_capacity=number(item, "capacity"),
             selectibility_number=text(item, "orderSelectabilityNumber"),
-            manufactured_at=_iso(text(item, "manufactureDate")),
+            manufactured_at=timestamp(item, "manufactureDate"),
             serial_number=text(item, "serialNumber"),
             product_number=text(item, "orderPartNumber"),
             unique_id=text(item, "supplyUniqueId"),
-            family_name=text(item, "productNumber"),
         )
 
     return {key: consumables[key] for key in sorted(consumables)}
@@ -134,46 +143,12 @@ def parse_cdm_copy_usage(document: dict[str, Any]) -> HpCopyUsage:
     )
 
 
-def text(data: Any, path: str) -> str | None:  # noqa: ANN401
-    """Return the value at `path` as stripped text (JSON scalars included)."""
-    value = get_path(data, path)
-    if isinstance(value, bool) or value is None or isinstance(value, (dict, list)):
-        return None
-    stripped = str(value).strip()
-    return stripped or None
-
-
-def integer(data: Any, path: str) -> int | None:  # noqa: ANN401
-    """Return the JSON integer at `path`, or `None` if missing/invalid."""
-    value = get_path(data, path)
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    try:
-        return int(str(value)) if value is not None else None
-    except ValueError:
-        return None
-
-
-def number(data: Any, path: str) -> float | None:  # noqa: ANN401
-    """Return the JSON number at `path` as float, or `None` if missing/invalid."""
-    value = get_path(data, path)
-    if isinstance(value, bool) or value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _iso(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        return None
+def parse_cdm_fax_usage(document: dict[str, Any]) -> HpFaxUsage:
+    """Build fax application counters from ``lifetimeCounters``."""
+    return HpFaxUsage(
+        total_impressions=integer(document, "printUsage.faxInImpressions.total"),
+        images_received_from_pc=integer(document, "faxUsage.receivedFromPcImages"),
+    )
 
 
 def _date_code(value: str | None) -> datetime | None:

@@ -18,6 +18,13 @@ import pytest
 from aiohpprinter.models import HpLogEvent, HpPreviousCartridge
 from aiohpprinter.parsers import (
     parse_adapters,
+    parse_cdm_consumables,
+    parse_cdm_copy_usage,
+    parse_cdm_device,
+    parse_cdm_fax_usage,
+    parse_cdm_printer_usage,
+    parse_cdm_scanner_usage,
+    parse_cdm_status,
     parse_consumables,
     parse_copy_usage,
     parse_device,
@@ -36,6 +43,7 @@ from aiohpprinter.parsers.common import boolean, integer, number, text, timestam
 from aiohpprinter.xml import parse_document, parse_json_document
 from tests.conftest import (
     discover_fixtures,
+    is_cdm_fixture,
     load_document,
     load_expected,
     to_json_safe,
@@ -65,14 +73,28 @@ _SINGLE_DOCUMENT_PARSERS: dict[str, tuple[str, Callable[[dict[str, Any]], Any]]]
 }
 
 
+#: The same, for fixtures of printers that only speak the JSON CDM API.
+_CDM_PARSERS: dict[str, tuple[str, Callable[[dict[str, Any]], Any]]] = {
+    "device": ("cdm_system_identity.json", parse_cdm_device),
+    "status": ("cdm_system_status.json", parse_cdm_status),
+    "consumables": ("cdm_supply_suppliesPublic.json", parse_cdm_consumables),
+    "printer_usage": ("cdm_deviceUsage_lifetimeCounters.json", parse_cdm_printer_usage),
+    "scanner_usage": ("cdm_deviceUsage_lifetimeCounters.json", parse_cdm_scanner_usage),
+    "copy_usage": ("cdm_deviceUsage_lifetimeCounters.json", parse_cdm_copy_usage),
+    "fax_usage": ("cdm_deviceUsage_lifetimeCounters.json", parse_cdm_fax_usage),
+}
+
+
 def _parse_golden_key(fixture_dir: Path, key: str) -> Any:  # noqa: ANN401
-    if key == "consumables":
+    if is_cdm_fixture(fixture_dir):
+        filename, parser = _CDM_PARSERS[key]
+    elif key == "consumables":
         return parse_consumables(
             load_document(fixture_dir, "ConsumableConfigDyn.xml"),
             load_document(fixture_dir, "ProductUsageDyn.xml"),
         )
-
-    filename, parser = _SINGLE_DOCUMENT_PARSERS[key]
+    else:
+        filename, parser = _SINGLE_DOCUMENT_PARSERS[key]
     document = load_document(fixture_dir, filename)
     assert document is not None, (
         f"{fixture_dir.name}/expected.json references {key} but has no {filename}"

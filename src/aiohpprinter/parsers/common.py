@@ -47,11 +47,18 @@ def text(data: Mapping[str, Any] | None, path: str) -> str | None:
     represents them: a bare value versus a `{"@PEID": ..., "#text": ...}`
     dict. Both shapes resolve to the same text here so a parser field does
     not need to special-case attribute presence.
+
+    JSON documents (the CDM API) also carry numbers; those are returned in
+    their decimal text form, so :func:`integer` and :func:`number` accept
+    them too. Booleans are not text and resolve to `None`.
     """
     value = get_path(data, path)
 
     if isinstance(value, dict):
         value = value.get("#text")
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = str(value)
 
     if isinstance(value, str):
         stripped = value.strip()

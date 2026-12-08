@@ -122,6 +122,22 @@ and redirect others to HTTPS: redirects are always followed.
 | Network adaptor statistics        | `/DevMgmt/IOConfigDyn.xml`         | Link status, speed/duplex, packet counters      |
 | Event, error and job logs         | `/DevMgmt/ProductLogsDyn.xml`      | Job entries include driver user ID and job name |
 
+Newer firmware (for example the HP Color LaserJet Pro MFP 3301-3304
+family) no longer serves `/DevMgmt/*.xml` and answers it with HTTP 404.
+`aiohpprinter` then falls back to the JSON CDM API, which answers these
+endpoints without authentication, and keeps using it for that printer:
+
+| Data                           | CDM endpoint                           | Notes                                              |
+| ------------------------------ | -------------------------------------- | -------------------------------------------------- |
+| Status                         | `/cdm/system/v1/status`                | Same status values as the XML endpoint             |
+| Device identity                | `/cdm/system/v1/identity`              | Model, serial number, firmware                     |
+| Consumables (ink/toner)        | `/cdm/supply/v1/suppliesPublic`        | Level state and part number only; no percentage    |
+| Printer/scanner/copy/fax usage | `/cdm/deviceUsage/v1/lifetimeCounters` | Page counters; no scan application counters in CDM |
+
+Network adapters, ePrint, Wireless Direct, adaptor statistics and logs
+have no unauthenticated CDM counterpart; on such a printer those fields
+stay `None` (or an empty list).
+
 Only the status endpoint is treated as required (it is what `is_online()`
 and `update()` use to decide whether the printer is reachable at all).
 Every other endpoint is optional: not every HP printer supports scanning,

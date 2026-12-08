@@ -21,6 +21,10 @@ from aiohpprinter.client import HpPrinter
 from aiohpprinter.const import (
     DEFAULT_TIMEOUT,
     ENDPOINT_ADAPTERS,
+    ENDPOINT_CDM_IDENTITY,
+    ENDPOINT_CDM_LIFETIME_COUNTERS,
+    ENDPOINT_CDM_STATUS,
+    ENDPOINT_CDM_SUPPLIES,
     ENDPOINT_CONSUMABLE_CONFIG,
     ENDPOINT_EPRINT_CONFIG,
     ENDPOINT_IO_CONFIG,
@@ -54,7 +58,15 @@ ENDPOINT_FILENAMES: dict[str, str] = {
     ENDPOINT_NET_APPS_SECURE: "NetAppsSecureDyn.xml",
     ENDPOINT_IO_CONFIG: "IOConfigDyn.xml",
     ENDPOINT_PRODUCT_LOGS: "ProductLogsDyn.xml",
+    # JSON CDM API of newer firmware without `/DevMgmt/*.xml`.
+    ENDPOINT_CDM_STATUS: "cdm_system_status.json",
+    ENDPOINT_CDM_IDENTITY: "cdm_system_identity.json",
+    ENDPOINT_CDM_SUPPLIES: "cdm_supply_suppliesPublic.json",
+    ENDPOINT_CDM_LIFETIME_COUNTERS: "cdm_deviceUsage_lifetimeCounters.json",
 }
+
+#: The file whose presence marks a fixture of a printer that speaks CDM.
+CDM_MARKER_FILENAME = ENDPOINT_FILENAMES[ENDPOINT_CDM_STATUS]
 
 
 def discover_fixtures() -> list[Path]:
@@ -88,16 +100,27 @@ def load_xml(fixture_dir: Path, filename: str) -> str | None:
     return xml_path.read_text(encoding="utf-8")
 
 
+def is_cdm_fixture(fixture_dir: Path) -> bool:
+    """Return whether `fixture_dir` captures a printer that speaks CDM."""
+    return (fixture_dir / CDM_MARKER_FILENAME).exists()
+
+
+def _load_xml_only(fixture_dir: Path, filename: str) -> str | None:
+    """Like :func:`load_xml`, but `None` for endpoints stored as JSON."""
+    return load_xml(fixture_dir, filename) if filename.endswith(".xml") else None
+
+
 def load_document(fixture_dir: Path, filename: str) -> dict[str, Any] | None:
     """Parse one endpoint's response from a fixture directory, or `None`.
 
     Some models answer an endpoint as JSON instead of XML (observed on
     `/IoMgmt/Adapters`); the capture script stores those as `<stem>.json`.
+    CDM endpoints are JSON-only and named `*.json` in `ENDPOINT_FILENAMES`.
     """
     document: dict[str, Any] | None = None
     json_path = fixture_dir / Path(filename).with_suffix(".json")
 
-    if (xml := load_xml(fixture_dir, filename)) is not None:
+    if (xml := _load_xml_only(fixture_dir, filename)) is not None:
         document = parse_document(xml)
     elif json_path.exists():
         document = parse_json_document(json_path.read_text(encoding="utf-8"))
@@ -121,7 +144,7 @@ def fixture_routes(
     for endpoint, filename in ENDPOINT_FILENAMES.items():
         json_path = fixture_dir / Path(filename).with_suffix(".json")
 
-        if (xml := load_xml(fixture_dir, filename)) is not None:
+        if (xml := _load_xml_only(fixture_dir, filename)) is not None:
             routes[endpoint] = RouteResponse(body=xml)
         elif json_path.exists():
             routes[endpoint] = RouteResponse(

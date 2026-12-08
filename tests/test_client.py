@@ -29,6 +29,7 @@ from aiohpprinter.models import HpAdapter, HpPrinterData
 from aiohpprinter.xml import parse_document
 from tests.conftest import (
     CA_CERT,
+    CDM_MARKER_FILENAME,
     RouteResponse,
     discover_fixtures,
     fixture_routes,
@@ -55,13 +56,14 @@ STATUS_ENDPOINT = "/DevMgmt/ProductStatusDyn.xml"
 #: The endpoints every model answers; the rest are optional.
 REQUIRED_ENDPOINTS = ("/DevMgmt/ProductStatusDyn.xml", "/DevMgmt/ProductConfigDyn.xml")
 
-#: `update()` needs the status endpoint to report the printer online; every
-#: captured fixture has it, partial ones like a lone `ProductUsageDyn.xml`
-#: are only covered by the parser suite.
+#: `update()` needs the status endpoint (XML or CDM) to report the printer
+#: online; every captured fixture has it, partial ones like a lone
+#: `ProductUsageDyn.xml` are only covered by the parser suite.
 UPDATE_FIXTURE_DIRS = [
     fixture_dir
     for fixture_dir in discover_fixtures()
     if (fixture_dir / "ProductStatusDyn.xml").exists()
+    or (fixture_dir / CDM_MARKER_FILENAME).exists()
 ]
 
 

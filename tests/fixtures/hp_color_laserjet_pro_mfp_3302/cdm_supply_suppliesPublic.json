@@ -8,9 +8,7 @@
       "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
       "cartridgeConfiguration": "toner",
       "cartridgeIndex": "MNDN VMXL",
-      "colors": [
-        "K"
-      ],
+      "colors": ["K"],
       "isGenuineHP": "true",
       "isRefilled": "false",
       "isUsed": "false",
@@ -26,9 +24,7 @@
       "serialNumber": "10000000",
       "slot": 1,
       "slotIdentifier": 1,
-      "stateReasons": [
-        "veryLowWarning"
-      ],
+      "stateReasons": ["veryLowWarning"],
       "supplyAgentType": "marking",
       "supplyColorCode": "K",
       "supplyState": "warning",
@@ -50,9 +46,7 @@
       "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
       "cartridgeConfiguration": "toner",
       "cartridgeIndex": "MNDN VMXL",
-      "colors": [
-        "C"
-      ],
+      "colors": ["C"],
       "isGenuineHP": "true",
       "isRefilled": "false",
       "isUsed": "false",
@@ -68,9 +62,7 @@
       "serialNumber": "10000001",
       "slot": 2,
       "slotIdentifier": 2,
-      "stateReasons": [
-        "veryLowWarning"
-      ],
+      "stateReasons": ["veryLowWarning"],
       "supplyAgentType": "marking",
       "supplyColorCode": "C",
       "supplyState": "warning",
@@ -92,9 +84,7 @@
       "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
       "cartridgeConfiguration": "toner",
       "cartridgeIndex": "MNDN VMXL",
-      "colors": [
-        "M"
-      ],
+      "colors": ["M"],
       "isGenuineHP": "true",
       "isRefilled": "false",
       "isUsed": "false",
@@ -110,9 +100,7 @@
       "serialNumber": "10000002",
       "slot": 3,
       "slotIdentifier": 3,
-      "stateReasons": [
-        "veryLowWarning"
-      ],
+      "stateReasons": ["veryLowWarning"],
       "supplyAgentType": "marking",
       "supplyColorCode": "M",
       "supplyState": "warning",
@@ -134,9 +122,7 @@
       "cartridgeApplication": "(c) Hewlett Packard Dev Co LP, 2022 ",
       "cartridgeConfiguration": "toner",
       "cartridgeIndex": "MNDN VMXL",
-      "colors": [
-        "Y"
-      ],
+      "colors": ["Y"],
       "isGenuineHP": "true",
       "isRefilled": "false",
       "isUsed": "false",
@@ -152,9 +138,7 @@
       "serialNumber": "10000003",
       "slot": 4,
       "slotIdentifier": 4,
-      "stateReasons": [
-        "veryLowWarning"
-      ],
+      "stateReasons": ["veryLowWarning"],
       "supplyAgentType": "marking",
       "supplyColorCode": "Y",
       "supplyState": "warning",
