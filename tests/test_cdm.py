@@ -16,7 +16,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from aiohpprinter.exceptions import HpPrinterHttpError, HpPrinterUnsupportedError
+from aiohpprinter.exceptions import (
+    HpPrinterError,
+    HpPrinterHttpError,
+    HpPrinterUnsupportedError,
+)
 from aiohpprinter.models import HpPrinterData
 from aiohpprinter.parsers import (
     parse_cdm_consumables,
@@ -297,3 +301,24 @@ def test_common_helpers_accept_json_numbers(
     assert text(document, "value") == expected_text
     assert integer(document, "value") == expected_integer
     assert number(document, "value") == expected_number
+
+
+async def test_home_assistant_flow_on_cdm_printer(make_printer: MakePrinter) -> None:
+    """The calls Home Assistant's `hp_printer` integration makes all succeed.
+
+    Its config flow calls `device()` then `status()`, its coordinator only
+    `update()`; none of them may raise on a CDM printer, even though
+    `scan_usage()` would (it is a `HpPrinterError`, which the config flow
+    catches).
+    """
+    printer = await make_printer(_cdm_routes())
+
+    device = await printer.device()
+    await printer.status()
+    data = await printer.update()
+
+    assert data.online is True
+    assert data.device is not None
+    assert data.device.serial_number == device.serial_number
+    assert data.scan_usage is None
+    assert issubclass(HpPrinterUnsupportedError, HpPrinterError)
