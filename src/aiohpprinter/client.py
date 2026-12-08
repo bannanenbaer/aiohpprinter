@@ -341,14 +341,16 @@ class HpPrinter:
     async def _is_cdm(self) -> bool:
         """Return whether the printer speaks CDM, detecting it if unknown.
 
-        Detection goes through :meth:`status` only. If that fails, the
-        protocol stays unknown and the caller goes on with XML, whose own
-        request then reports the failure.
+        Detection goes through :meth:`status` only. If the status endpoint
+        answers with an HTTP error, the protocol stays unknown and the caller
+        goes on with XML, whose own request then reports its outcome. Any
+        other failure (connection, timeout, TLS) is raised right away, so an
+        unreachable printer is not waited for twice.
         """
         if self._cdm is None:
             try:
                 await self.status()
-            except HpPrinterError:
+            except HpPrinterHttpError:
                 _LOGGER.debug("Protocol of %s not detected", self._base_url)
 
         return self._cdm is True
@@ -375,17 +377,21 @@ class HpPrinter:
         cdm_parser: Callable[[dict[str, Any]], T] | None,
     ) -> T:
         """Parse `document` (fetched if `None`) for one usage accessor."""
-        message = f"{self._base_url} speaks CDM, which has no such usage counters"
         if document is None:
             if cdm_parser is None and await self._is_cdm():
-                raise HpPrinterUnsupportedError(message)
+                raise self._unsupported_usage_error()
             document = await self._usage_document()
 
         result = self._parse_usage(document, parser, cdm_parser)
         if result is None:
-            raise HpPrinterUnsupportedError(message)
+            raise self._unsupported_usage_error()
 
         return result
+
+    def _unsupported_usage_error(self) -> HpPrinterUnsupportedError:
+        """Return the error for usage counters the CDM API does not have."""
+        message = f"{self._base_url} speaks CDM, which has no such usage counters"
+        return HpPrinterUnsupportedError(message)
 
     def _parse_usage[T](
         self,

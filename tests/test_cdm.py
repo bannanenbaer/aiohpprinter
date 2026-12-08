@@ -15,10 +15,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from aiohttp import ClientTimeout
 
 from aiohpprinter.exceptions import (
     HpPrinterError,
     HpPrinterHttpError,
+    HpPrinterTimeoutError,
     HpPrinterUnsupportedError,
 )
 from aiohpprinter.models import HpPrinterData
@@ -237,6 +239,24 @@ async def test_undetected_protocol_falls_back_to_xml(
     )
 
     assert to_json_safe(await printer.device()) == load_expected(XML_FIXTURE)["device"]
+
+
+async def test_unreachable_printer_is_not_requested_twice(
+    make_printer: MakePrinter,
+) -> None:
+    """A status timeout during detection is raised, not retried on XML.
+
+    `ProductConfigDyn.xml` answers with real data here: had `device()`
+    gone on to request it after the status check timed out, it would have
+    succeeded instead of raising.
+    """
+    printer = await make_printer(
+        fixture_routes(XML_FIXTURE) | {PRODUCT_STATUS: RouteResponse(delay=1.0)},
+        client_timeout=ClientTimeout(total=0.1),
+    )
+
+    with pytest.raises(HpPrinterTimeoutError, match="ProductStatusDyn"):
+        await printer.device()
 
 
 async def test_failed_cdm_fallback_raises_the_cdm_error_from_the_xml_one(
