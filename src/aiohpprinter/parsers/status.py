@@ -19,7 +19,7 @@ _ROOT_PATH = "ProductStatusDyn.Status"
 
 
 # Informational entries some firmware lists before the device state.
-_INFORMATIONAL_CATEGORIES = {"genuinehp"}
+_INFORMATIONAL_CATEGORIES = {"cartridgelow", "genuinehp"}
 
 
 def parse_status(document: dict[str, Any]) -> HpPrinterStatus:
