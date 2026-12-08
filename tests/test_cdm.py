@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 
 CDM_FIXTURE = Path(__file__).parent / "fixtures" / "hp_color_laserjet_pro_mfp_3302"
 XML_FIXTURE = Path(__file__).parent / "fixtures" / "hp_officejet_pro_9022e"
+IO_CONFIG_FIXTURE = Path(__file__).parent / "fixtures" / "hp_color_laserjet_mfp_m476dw"
 
 PRODUCT_CONFIG = "/DevMgmt/ProductConfigDyn.xml"
 PRODUCT_STATUS = "/DevMgmt/ProductStatusDyn.xml"
@@ -69,13 +70,27 @@ def _expected(key: str) -> Any:  # noqa: ANN401
     return load_expected(CDM_FIXTURE)[key]
 
 
-async def test_device_detects_cdm_for_later_calls(make_printer: MakePrinter) -> None:
-    """`device()` alone (as the HA config flow calls it) detects CDM.
+#: The XML-only endpoints, served with real XML so that a request to one of
+#: them on a CDM printer would succeed instead of raising.
+XML_ONLY_ROUTES = {
+    path: route
+    for fixture in (XML_FIXTURE, IO_CONFIG_FIXTURE)
+    for path, route in fixture_routes(fixture).items()
+    if path
+    in {
+        "/IoMgmt/Adapters",
+        "/ePrint/ePrintConfigDyn.xml",
+        "/DevMgmt/NetAppsSecureDyn.xml",
+        "/DevMgmt/IOConfigDyn.xml",
+        "/DevMgmt/ProductLogsDyn.xml",
+    }
+}
+XML_ONLY_METHODS = ["adapters", "eprint", "wifi", "io_config", "logs"]
 
-    Once detected, `status()` goes straight to CDM: the XML status endpoint
-    answering 500 here would otherwise raise.
-    """
-    printer = await make_printer(_cdm_routes(**{PRODUCT_STATUS: SERVER_ERROR}))
+
+async def test_device_detects_cdm_through_status(make_printer: MakePrinter) -> None:
+    """`device()` alone (as the HA config flow calls it) detects CDM via status."""
+    printer = await make_printer(_cdm_routes())
 
     assert to_json_safe(await printer.device()) == _expected("device")
     assert to_json_safe(await printer.status()) == _expected("status")
@@ -129,56 +144,112 @@ async def test_scan_usage_unsupported_on_cdm(make_printer: MakePrinter) -> None:
         await printer.scan_usage()
 
 
-@pytest.mark.parametrize(
-    ("method_name", "xml_endpoint"),
-    [("device", PRODUCT_CONFIG), ("status", PRODUCT_STATUS)],
-)
-async def test_non_404_errors_are_not_retried_on_cdm(
-    make_printer: MakePrinter, method_name: str, xml_endpoint: str
+async def test_scan_usage_unsupported_on_cdm_with_supplied_document(
+    make_printer: MakePrinter,
 ) -> None:
-    """Only a 404 means "no XML API"; any other HTTP error is raised as is."""
-    printer = await make_printer(_cdm_routes(**{xml_endpoint: SERVER_ERROR}))
+    """A supplied document does not make scan counters appear on CDM."""
+    printer = await make_printer(_cdm_routes())
+    await printer.status()
+    document = load_document(CDM_FIXTURE, "cdm_deviceUsage_lifetimeCounters.json")
+    assert document is not None
+
+    with pytest.raises(HpPrinterUnsupportedError):
+        await printer.scan_usage(document)
+
+
+@pytest.mark.parametrize("method_name", XML_ONLY_METHODS)
+async def test_xml_only_methods_unsupported_on_cdm(
+    make_printer: MakePrinter, method_name: str
+) -> None:
+    """XML-only methods raise on a CDM printer instead of requesting.
+
+    Their XML endpoints answer with real data here, so a request would
+    succeed: the error proves none was made.
+    """
+    assert len(XML_ONLY_ROUTES) == len(XML_ONLY_METHODS)
+    printer = await make_printer(_cdm_routes() | XML_ONLY_ROUTES)
     method: Callable[[], Awaitable[object]] = getattr(printer, method_name)
 
-    with pytest.raises(HpPrinterHttpError) as err:
+    with pytest.raises(HpPrinterUnsupportedError):
         await method()
+
+
+async def test_update_cdm_skips_xml_only_endpoints(make_printer: MakePrinter) -> None:
+    """`update()` on a CDM printer leaves XML-only fields at their defaults.
+
+    Their XML endpoints answer with real data here, so the defaults prove
+    they were not requested.
+    """
+    printer = await make_printer(_cdm_routes() | XML_ONLY_ROUTES)
+    data = await printer.update()
+
+    assert data.online is True
+    assert data.adapters == []
+    assert data.eprint is None
+    assert data.wifi is None
+    assert data.io_config is None
+    assert data.logs is None
+
+
+async def test_non_404_status_error_is_not_retried_on_cdm(
+    make_printer: MakePrinter,
+) -> None:
+    """Only a 404 means "no XML API"; any other HTTP error is raised as is."""
+    printer = await make_printer(_cdm_routes(**{PRODUCT_STATUS: SERVER_ERROR}))
+
+    with pytest.raises(HpPrinterHttpError) as err:
+        await printer.status()
 
     assert err.value.status == HTTPStatus.INTERNAL_SERVER_ERROR
 
 
-async def test_xml_printer_404_is_not_retried_on_cdm(
+async def test_missing_optional_xml_endpoint_does_not_switch_to_cdm(
     make_printer: MakePrinter,
 ) -> None:
-    """Once XML answered, a missing XML endpoint stays a 404.
+    """A printer serving both APIs stays on XML when an optional endpoint 404s.
 
-    The CDM identity endpoint answers here, so falling back would succeed:
-    the 404 proves the detected protocol is honored.
+    `device()` is the first call and its XML endpoint is missing, while the
+    CDM identity endpoint answers: only the status endpoint may switch the
+    protocol, so the 404 is raised and later calls keep using XML.
     """
     printer = await make_printer(
         fixture_routes(XML_FIXTURE)
         | {PRODUCT_CONFIG: NOT_FOUND}
         | fixture_routes(CDM_FIXTURE)
     )
-    await printer.status()
 
     with pytest.raises(HpPrinterHttpError) as err:
         await printer.device()
 
     assert err.value.status == HTTPStatus.NOT_FOUND
-    # The XML endpoint just answered, so the client stays on XML.
-    assert to_json_safe(await printer.status()) == load_expected(XML_FIXTURE)["status"]
+    assert (
+        to_json_safe(await printer.consumables())
+        == load_expected(XML_FIXTURE)["consumables"]
+    )
 
 
-async def test_failed_cdm_fallback_raises_the_xml_error(
+async def test_undetected_protocol_falls_back_to_xml(
     make_printer: MakePrinter,
 ) -> None:
-    """When neither protocol answers, the original XML error is raised."""
-    printer = await make_printer({PRODUCT_CONFIG: NOT_FOUND})
+    """If the status endpoint fails, other methods still try XML."""
+    printer = await make_printer(
+        fixture_routes(XML_FIXTURE) | {PRODUCT_STATUS: SERVER_ERROR}
+    )
 
-    with pytest.raises(HpPrinterHttpError, match="ProductConfigDyn") as err:
-        await printer.device()
+    assert to_json_safe(await printer.device()) == load_expected(XML_FIXTURE)["device"]
+
+
+async def test_failed_cdm_fallback_raises_the_cdm_error_from_the_xml_one(
+    make_printer: MakePrinter,
+) -> None:
+    """With neither status endpoint, the CDM error is raised from the XML one."""
+    printer = await make_printer({PRODUCT_STATUS: NOT_FOUND})
+
+    with pytest.raises(HpPrinterHttpError, match="cdm/system/v1/status") as err:
+        await printer.status()
 
     assert isinstance(err.value.__cause__, HpPrinterHttpError)
+    assert "ProductStatusDyn" in str(err.value.__cause__)
 
 
 async def test_update_offline_when_neither_protocol_answers(

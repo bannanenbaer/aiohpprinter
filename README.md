@@ -134,9 +134,17 @@ endpoints without authentication, and keeps using it for that printer:
 | Consumables (ink/toner)        | `/cdm/supply/v1/suppliesPublic`        | Level state and part number only; no percentage    |
 | Printer/scanner/copy/fax usage | `/cdm/deviceUsage/v1/lifetimeCounters` | Page counters; no scan application counters in CDM |
 
-Network adapters, ePrint, Wireless Direct, adaptor statistics and logs
-have no unauthenticated CDM counterpart; on such a printer those fields
-stay `None` (or an empty list).
+Network adapters, ePrint, Wireless Direct, adaptor statistics, logs and
+the scan application counters have no unauthenticated CDM counterpart. On
+such a printer `update()` does not request them and leaves those fields
+`None` (or an empty list), and calling `adapters()`, `eprint()`, `wifi()`,
+`io_config()`, `logs()` or `scan_usage()` raises
+`HpPrinterUnsupportedError` without making a request.
+
+Only the status endpoint decides the protocol: a printer is treated as a
+CDM printer once `/DevMgmt/ProductStatusDyn.xml` answers 404 and
+`/cdm/system/v1/status` answers. Before that is known, every other method
+checks the status endpoint first.
 
 Only the status endpoint is treated as required (it is what `is_online()`
 and `update()` use to decide whether the printer is reachable at all).
@@ -154,7 +162,7 @@ HpPrinterError
 ├── HpPrinterTimeoutError      # request exceeded the client timeout
 ├── HpPrinterHttpError         # non-2xx HTTP status (`.status` holds it)
 ├── HpPrinterParseError        # response body was not valid XML/JSON
-└── HpPrinterUnsupportedError  # reserved for a required feature genuinely absent
+└── HpPrinterUnsupportedError  # the printer's protocol lacks the feature (e.g. scan_usage() on CDM)
 ```
 
 The single-endpoint methods (`device()`, `status()`, `consumables()`, ...)

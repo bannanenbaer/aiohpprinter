@@ -99,14 +99,16 @@ class HpPrinter:
     a self-signed one.
 
     Protocol: newer firmware (e.g. the HP Color LaserJet Pro MFP 3301-3304
-    family) dropped the `/DevMgmt/*.xml` pages for a JSON "CDM" API. The
-    first XML endpoint answering HTTP 404 is retried on its CDM
-    counterpart, and the protocol that answered is used from then on.
-    `device()`, `status()`, `consumables()` and the usage accessors work
-    with both; the CDM API has no scan application counters (`scan_usage()`
-    raises `HpPrinterUnsupportedError`), and `adapters()`, `eprint()`,
-    `wifi()`, `io_config()` and `logs()` have no unauthenticated CDM
-    counterpart, so they keep requesting their XML endpoint.
+    family) dropped the `/DevMgmt/*.xml` pages for a JSON "CDM" API. Only
+    the status endpoint decides which protocol a printer speaks: when
+    `/DevMgmt/ProductStatusDyn.xml` answers HTTP 404 and `/cdm/system/v1/status`
+    answers instead, the printer is a CDM printer from then on. Any other
+    method called before the protocol is known checks the status endpoint
+    first. `device()`, `status()`, `consumables()` and the usage accessors
+    work with both protocols. On a CDM printer, `scan_usage()` (CDM has no
+    scan application counters) and `adapters()`, `eprint()`, `wifi()`,
+    `io_config()` and `logs()` (no unauthenticated CDM counterpart) raise
+    `HpPrinterUnsupportedError` without making a request.
     """
 
     def __init__(
@@ -151,26 +153,47 @@ class HpPrinter:
 
     async def device(self) -> HpPrinterDevice:
         """Fetch printer identity information."""
-        document = await self._fetch(ENDPOINT_PRODUCT_CONFIG, ENDPOINT_CDM_IDENTITY)
+        if await self._is_cdm():
+            return parse_cdm_device(await self._request(ENDPOINT_CDM_IDENTITY))
 
-        return parse_cdm_device(document) if self._cdm else parse_device(document)
+        return parse_device(await self._request(ENDPOINT_PRODUCT_CONFIG))
 
     async def status(self) -> HpPrinterStatus:
-        """Fetch the printer's current operational status."""
-        document = await self._fetch(ENDPOINT_PRODUCT_STATUS, ENDPOINT_CDM_STATUS)
+        """Fetch the printer's current operational status.
 
-        return parse_cdm_status(document) if self._cdm else parse_status(document)
+        This is the one call that detects the protocol: until it is known, an
+        HTTP 404 from `/DevMgmt/ProductStatusDyn.xml` is retried on the CDM
+        status endpoint, and whichever answers is used from then on. If the
+        CDM endpoint fails too, its error is raised from the XML one.
+        """
+        if self._cdm:
+            return parse_cdm_status(await self._request(ENDPOINT_CDM_STATUS))
+
+        try:
+            document = await self._request(ENDPOINT_PRODUCT_STATUS)
+        except HpPrinterHttpError as ex:
+            if self._cdm is False or ex.status != HTTPStatus.NOT_FOUND:
+                raise
+            try:
+                cdm_document = await self._request(ENDPOINT_CDM_STATUS)
+            except HpPrinterError as cdm_ex:
+                raise cdm_ex from ex
+            _LOGGER.debug("%s speaks the CDM API", self._base_url)
+            self._cdm = True
+            return parse_cdm_status(cdm_document)
+
+        self._cdm = False
+        return parse_status(document)
 
     async def consumables(self) -> dict[str, HpConsumable]:
         """Fetch the merged ink/toner consumables, keyed by `consumable_id`."""
-        document = await self._fetch(ENDPOINT_CONSUMABLE_CONFIG, ENDPOINT_CDM_SUPPLIES)
+        if await self._is_cdm():
+            return parse_cdm_consumables(await self._request(ENDPOINT_CDM_SUPPLIES))
 
-        if self._cdm:
-            return parse_cdm_consumables(document)
-
+        config_document = await self._request(ENDPOINT_CONSUMABLE_CONFIG)
         usage_document = await self._request(ENDPOINT_PRODUCT_USAGE)
 
-        return parse_consumables(document, usage_document)
+        return parse_consumables(config_document, usage_document)
 
     async def printer_usage(
         self,
@@ -180,8 +203,9 @@ class HpPrinter:
 
         `document` lets callers that already fetched the usage document
         (`ProductUsageDyn`, or `lifetimeCounters` on a CDM printer) reuse it
-        instead of requesting it again; it is parsed for the protocol the
-        client detected.
+        instead of requesting it again. It is parsed for the protocol
+        detected so far (XML until :meth:`status` found a CDM printer), and
+        no request is made for it.
         """
         return await self._usage(document, parse_printer_usage, parse_cdm_printer_usage)
 
@@ -229,31 +253,31 @@ class HpPrinter:
 
     async def adapters(self) -> list[HpAdapter]:
         """Fetch the printer's network adapters."""
-        document = await self._request(ENDPOINT_ADAPTERS)
+        document = await self._request_xml_only(ENDPOINT_ADAPTERS)
 
         return parse_adapters(document)
 
     async def eprint(self) -> HpEPrint:
         """Fetch HP ePrint cloud printing configuration."""
-        document = await self._request(ENDPOINT_EPRINT_CONFIG)
+        document = await self._request_xml_only(ENDPOINT_EPRINT_CONFIG)
 
         return parse_eprint(document)
 
     async def wifi(self) -> HpWifi:
         """Fetch Wireless Direct configuration."""
-        document = await self._request(ENDPOINT_NET_APPS_SECURE)
+        document = await self._request_xml_only(ENDPOINT_NET_APPS_SECURE)
 
         return parse_wifi(document)
 
     async def io_config(self) -> HpIOConfig:
         """Fetch the network adaptor configuration and statistics."""
-        document = await self._request(ENDPOINT_IO_CONFIG)
+        document = await self._request_xml_only(ENDPOINT_IO_CONFIG)
 
         return parse_io_config(document)
 
     async def logs(self) -> HpProductLogs:
         """Fetch the printer's event, error and job logs."""
-        document = await self._request(ENDPOINT_PRODUCT_LOGS)
+        document = await self._request_xml_only(ENDPOINT_PRODUCT_LOGS)
 
         return parse_logs(document)
 
@@ -266,6 +290,8 @@ class HpPrinter:
         other endpoint is optional - a missing or failing one leaves its
         field `None` (or an empty list) without aborting the rest of the
         update, since printer models differ in which features they expose.
+        On a CDM printer, the endpoints without a CDM counterpart are not
+        requested at all and their fields keep their defaults.
         """
         try:
             status = await self.status()
@@ -312,37 +338,35 @@ class HpPrinter:
             logs=await self._safe(self.logs),
         )
 
-    async def _fetch(self, endpoint: str, cdm_endpoint: str) -> dict[str, Any]:
-        """Fetch `endpoint`, or `cdm_endpoint` on a printer that only speaks CDM.
+    async def _is_cdm(self) -> bool:
+        """Return whether the printer speaks CDM, detecting it if unknown.
 
-        Firmware that dropped the `/DevMgmt/*.xml` pages answers them with
-        HTTP 404. Until the protocol is known, such a 404 is retried on the
-        CDM counterpart; whichever answers is remembered in `self._cdm` for
-        every later request, and tells the caller which parser to use. If
-        the CDM endpoint fails too, the original XML error is raised.
+        Detection goes through :meth:`status` only. If that fails, the
+        protocol stays unknown and the caller goes on with XML, whose own
+        request then reports the failure.
         """
-        if self._cdm:
-            return await self._request(cdm_endpoint)
-
-        try:
-            document = await self._request(endpoint)
-        except HpPrinterHttpError as ex:
-            if self._cdm is False or ex.status != HTTPStatus.NOT_FOUND:
-                raise
+        if self._cdm is None:
             try:
-                document = await self._request(cdm_endpoint)
-            except HpPrinterError as cdm_ex:
-                raise ex from cdm_ex
-            _LOGGER.debug("%s speaks the CDM API", self._base_url)
-            self._cdm = True
-            return document
+                await self.status()
+            except HpPrinterError:
+                _LOGGER.debug("Protocol of %s not detected", self._base_url)
 
-        self._cdm = False
-        return document
+        return self._cdm is True
+
+    async def _request_xml_only(self, endpoint: str) -> dict[str, Any]:
+        """Fetch an XML `endpoint` that has no CDM counterpart."""
+        if await self._is_cdm():
+            message = f"{self._base_url} speaks CDM, which has no {endpoint}"
+            raise HpPrinterUnsupportedError(message)
+
+        return await self._request(endpoint)
 
     async def _usage_document(self) -> dict[str, Any]:
-        """Fetch the usage counters document of whichever protocol answers."""
-        return await self._fetch(ENDPOINT_PRODUCT_USAGE, ENDPOINT_CDM_LIFETIME_COUNTERS)
+        """Fetch the usage counters document of the printer's protocol."""
+        if await self._is_cdm():
+            return await self._request(ENDPOINT_CDM_LIFETIME_COUNTERS)
+
+        return await self._request(ENDPOINT_PRODUCT_USAGE)
 
     async def _usage[T](
         self,
@@ -351,12 +375,14 @@ class HpPrinter:
         cdm_parser: Callable[[dict[str, Any]], T] | None,
     ) -> T:
         """Parse `document` (fetched if `None`) for one usage accessor."""
+        message = f"{self._base_url} speaks CDM, which has no such usage counters"
         if document is None:
+            if cdm_parser is None and await self._is_cdm():
+                raise HpPrinterUnsupportedError(message)
             document = await self._usage_document()
 
         result = self._parse_usage(document, parser, cdm_parser)
         if result is None:
-            message = f"{self._base_url} has no such usage counters in the CDM API"
             raise HpPrinterUnsupportedError(message)
 
         return result

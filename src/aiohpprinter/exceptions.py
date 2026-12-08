@@ -36,4 +36,8 @@ class HpPrinterParseError(HpPrinterError):
 
 
 class HpPrinterUnsupportedError(HpPrinterError):
-    """Raised when the printer does not expose a required endpoint."""
+    """Raised when the printer's protocol does not offer a feature.
+
+    For example `scan_usage()`, `adapters()` or `logs()` on a printer that
+    only speaks the JSON CDM API, which has no counterpart for them.
+    """
