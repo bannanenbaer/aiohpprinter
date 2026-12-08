@@ -162,7 +162,7 @@ def test_status_uses_first_entry_when_the_printer_reports_several() -> None:
             '<LocString lang="en">Power Save</LocString></Status>',
             "inpowersave",
             "Power Save",
-            id="informational-then-real",
+            id="genuinehp-then-real",
         ),
         pytest.param(
             "<Status><StatusCategory>genuineHP</StatusCategory>"
@@ -173,12 +173,20 @@ def test_status_uses_first_entry_when_the_printer_reports_several() -> None:
             "First",
             id="only-informational",
         ),
+        pytest.param(
+            "<Status><StatusCategory>cartridgeLow</StatusCategory></Status>"
+            "<Status><StatusCategory>inPowerSave</StatusCategory>"
+            '<LocString lang="en">Power Save</LocString></Status>',
+            "inpowersave",
+            "Power Save",
+            id="cartridgelow-then-real",
+        ),
     ],
 )
 def test_status_skips_informational_entries(
     entries: str, expected_status: str, expected_message: str
 ) -> None:
-    """Informational `genuineHP` entries are skipped in favour of the real status."""
+    """Informational entries are skipped in favour of the real status."""
     document = parse_document(f"<ProductStatusDyn>{entries}</ProductStatusDyn>")
     status = parse_status(document)
     assert status.device_status == expected_status
