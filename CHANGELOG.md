@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.8.1 (2026-12-08)
+
+### Bug fixes
+
+- Skip cartridgelow status entries ([`deed698`](https://github.com/chemelli74/aiohpprinter/commit/deed698a5161fee139960192896e3d19f780cad3))
+
+
 ## v3.8.0 (2026-12-07)
 
 ### Features
