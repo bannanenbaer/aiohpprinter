@@ -293,9 +293,12 @@ class HpPrinter:
         except HpPrinterError:
             return HpPrinterData(online=False)
 
-        usage_document = await self._safe(self._usage_document)
+        cdm = self._speaks_cdm()
+        usage_document = await self._safe_request(
+            ENDPOINT_CDM_LIFETIME_COUNTERS if cdm else ENDPOINT_PRODUCT_USAGE
+        )
 
-        if self._cdm:
+        if cdm:
             consumables = await self._safe(self.consumables) or {}
             genuine_supplies_only = None
         else:
@@ -314,17 +317,19 @@ class HpPrinter:
             consumables=consumables,
             genuine_supplies_only=genuine_supplies_only,
             printer_usage=self._parse_usage(
-                usage_document, parse_printer_usage, parse_cdm_printer_usage
+                usage_document, parse_printer_usage, parse_cdm_printer_usage, cdm=cdm
             ),
             scanner_usage=self._parse_usage(
-                usage_document, parse_scanner_usage, parse_cdm_scanner_usage
+                usage_document, parse_scanner_usage, parse_cdm_scanner_usage, cdm=cdm
             ),
-            scan_usage=self._parse_usage(usage_document, parse_scan_usage, None),
+            scan_usage=self._parse_usage(
+                usage_document, parse_scan_usage, None, cdm=cdm
+            ),
             copy_usage=self._parse_usage(
-                usage_document, parse_copy_usage, parse_cdm_copy_usage
+                usage_document, parse_copy_usage, parse_cdm_copy_usage, cdm=cdm
             ),
             fax_usage=self._parse_usage(
-                usage_document, parse_fax_usage, parse_cdm_fax_usage
+                usage_document, parse_fax_usage, parse_cdm_fax_usage, cdm=cdm
             ),
             adapters=await self._safe(self.adapters) or [],
             eprint=await self._safe(self.eprint),
@@ -355,7 +360,7 @@ class HpPrinter:
         try:
             return await self._request(endpoint), False
         except HpPrinterHttpError as ex:
-            if self._cdm is not None or ex.status != HTTPStatus.NOT_FOUND:
+            if self._cdm is False or ex.status != HTTPStatus.NOT_FOUND:
                 raise
             async with self._detection_lock:
                 if self._cdm is None:
@@ -382,13 +387,6 @@ class HpPrinter:
             raise HpPrinterUnsupportedError(message)
 
         return await self._request(cdm_endpoint)
-
-    async def _usage_document(self) -> dict[str, Any]:
-        """Fetch the usage counters document of the printer's protocol."""
-        document, _ = await self._fetch(
-            ENDPOINT_PRODUCT_USAGE, ENDPOINT_CDM_LIFETIME_COUNTERS
-        )
-        return document
 
     async def _usage[T](
         self,
@@ -423,15 +421,17 @@ class HpPrinter:
         document: dict[str, Any] | None,
         parser: Callable[[dict[str, Any]], T],
         cdm_parser: Callable[[dict[str, Any]], T] | None,
+        *,
+        cdm: bool,
     ) -> T | None:
-        """Parse a usage `document` for the detected protocol.
+        """Parse a usage `document` fetched from the CDM or the XML API.
 
         `None` without a document, or on a CDM printer when `cdm_parser` is
         `None` (the CDM API has no counterpart).
         """
         if document is None:
             return None
-        if not self._speaks_cdm():
+        if not cdm:
             return parser(document)
         return cdm_parser(document) if cdm_parser is not None else None
 

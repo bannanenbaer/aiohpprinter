@@ -25,6 +25,7 @@ from aiohpprinter.const import (
     ENDPOINT_IO_CONFIG,
     ENDPOINT_NET_APPS_SECURE,
     ENDPOINT_PRODUCT_LOGS,
+    ENDPOINT_PRODUCT_USAGE,
 )
 from aiohpprinter.exceptions import (
     HpPrinterHttpError,
@@ -334,6 +335,48 @@ async def test_concurrent_calls_detect_the_protocol_once(
     assert to_json_safe(consumables) == load_expected(CDM_FIXTURE)["consumables"]
     assert server_requests.count(PRODUCT_STATUS) == 1
     assert server_requests.count(CDM_STATUS) == 1
+
+
+async def test_late_xml_404_reuses_cdm_detected_meanwhile(
+    make_printer: MakePrinter, server_requests: list[str]
+) -> None:
+    """A 404 that arrives after another call detected CDM switches to CDM.
+
+    The consumables 404 is slowed down, so `device()` has already detected
+    CDM when it arrives: the call must use the CDM endpoint, not raise.
+    """
+    late_404 = RouteResponse(status=HTTPStatus.NOT_FOUND, delay=0.1)
+    printer = await make_printer(_cdm_routes(**{CONSUMABLE_CONFIG: late_404}))
+
+    device, consumables = await asyncio.gather(printer.device(), printer.consumables())
+
+    assert to_json_safe(device) == load_expected(CDM_FIXTURE)["device"]
+    assert to_json_safe(consumables) == load_expected(CDM_FIXTURE)["consumables"]
+    assert server_requests.count(PRODUCT_STATUS) == 1
+
+
+async def test_update_parses_usage_for_the_protocol_it_was_fetched_with(
+    make_printer: MakePrinter,
+) -> None:
+    """A protocol switch during `update()` does not mix up its parsers.
+
+    While `update()` waits for the slowed-down XML usage document, a
+    concurrent `status()` switches to CDM; the XML document is still parsed
+    as XML.
+    """
+    routes = fixture_routes(XML_FIXTURE) | fixture_routes(CDM_FIXTURE)
+    routes[ENDPOINT_PRODUCT_USAGE].delay = 0.1
+    printer = await make_printer(routes)
+
+    update = asyncio.create_task(printer.update())
+    await routes[ENDPOINT_PRODUCT_USAGE].received.wait()
+    routes[PRODUCT_STATUS].status = HTTPStatus.NOT_FOUND
+    await printer.status()
+    data = await update
+
+    xml_expected = load_expected(XML_FIXTURE)
+    assert to_json_safe(data.printer_usage) == xml_expected["printer_usage"]
+    assert to_json_safe(data.scan_usage) == xml_expected["scan_usage"]
 
 
 async def test_unreachable_printer_is_not_requested_twice(

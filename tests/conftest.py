@@ -238,6 +238,8 @@ class RouteResponse:
     raw_body: bytes | None = None
     #: Extra response headers, e.g. a `Location` for a redirect.
     headers: dict[str, str] = dataclasses.field(default_factory=dict)
+    #: Set when a request arrives, before `delay`, to act while it is pending.
+    received: asyncio.Event = dataclasses.field(default_factory=asyncio.Event)
 
 
 @pytest.fixture
@@ -327,6 +329,7 @@ def _make_handler(
     route: RouteResponse,
 ) -> Callable[[web.Request], Awaitable[web.Response]]:
     async def handler(_request: web.Request) -> web.Response:
+        route.received.set()
         if route.delay:
             await asyncio.sleep(route.delay)
 
