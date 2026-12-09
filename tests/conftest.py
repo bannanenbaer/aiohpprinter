@@ -241,7 +241,15 @@ class RouteResponse:
 
 
 @pytest.fixture
-async def make_server() -> AsyncGenerator[Callable[..., Awaitable[TestServer]]]:
+def server_requests() -> list[str]:
+    """Return the paths `make_server` servers were asked for, in order."""
+    return []
+
+
+@pytest.fixture
+async def make_server(
+    server_requests: list[str],
+) -> AsyncGenerator[Callable[..., Awaitable[TestServer]]]:
     """Yield a factory that starts a local HTTP server serving canned routes.
 
     Pass `ssl_context` to serve HTTPS instead.
@@ -263,6 +271,15 @@ async def make_server() -> AsyncGenerator[Callable[..., Awaitable[TestServer]]]:
         for path, route in routes.items():
             app.router.add_get(path, _make_handler(route))
 
+        @web.middleware
+        async def record(
+            request: web.Request,
+            handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+        ) -> web.StreamResponse:
+            server_requests.append(request.path)
+            return await handler(request)
+
+        app.middlewares.append(record)
         server = TestServer(app)
         await server.start_server(ssl=ssl_context)
         servers.append(server)

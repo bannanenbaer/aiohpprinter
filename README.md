@@ -137,14 +137,17 @@ endpoints without authentication, and keeps using it for that printer:
 Network adapters, ePrint, Wireless Direct, adaptor statistics, logs and
 the scan application counters have no unauthenticated CDM counterpart. On
 such a printer `update()` does not request them and leaves those fields
-`None` (or an empty list), and calling `adapters()`, `eprint()`, `wifi()`,
-`io_config()`, `logs()` or `scan_usage()` raises
-`HpPrinterUnsupportedError` without making a request.
+`None` (or an empty list). Calling `adapters()`, `eprint()`, `wifi()`,
+`io_config()`, `logs()` or `scan_usage()` on such a printer raises
+`HpPrinterUnsupportedError`; once CDM is detected, without any request.
 
-Only the status endpoint decides the protocol: a printer is treated as a
-CDM printer once `/DevMgmt/ProductStatusDyn.xml` answers 404 and
-`/cdm/system/v1/status` answers. Before that is known, every other method
-checks the status endpoint first.
+Each method requests its own endpoint of the protocol known so far (XML
+while it is unknown), so an XML printer costs no extra request. Only when
+an XML endpoint answers 404 before the protocol is known is the status
+endpoint checked. Only `status()` switches the protocol: when the status
+endpoint of the current protocol answers 404, it tries the other one and
+keeps whichever answers, so a firmware update from XML to CDM (or back) is
+picked up without reloading. Timeouts and other errors never switch it.
 
 Only the status endpoint is treated as required (it is what `is_online()`
 and `update()` use to decide whether the printer is reachable at all).
