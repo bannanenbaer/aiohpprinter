@@ -99,19 +99,8 @@ class HpPrinter:
     are followed. Certificates are never verified, since most printers ship
     a self-signed one.
 
-    Protocol: newer firmware (e.g. the HP Color LaserJet Pro MFP 3301-3304
-    family) dropped the `/DevMgmt/*.xml` pages for a JSON "CDM" API. Every
-    method requests its own endpoint of the protocol known so far (XML while
-    unknown), so an XML printer costs no extra request. Only when an XML
-    endpoint answers HTTP 404 before the protocol is known is the status
-    endpoint checked, and only `status()` ever switches the protocol: on a
-    404 from the current status endpoint it tries the other one and keeps
-    whichever answers, so a firmware change is picked up without a reload.
-    `device()`, `status()`, `consumables()` and the usage accessors work
-    with both protocols. On a CDM printer, `scan_usage()` (CDM has no scan
-    application counters) and `adapters()`, `eprint()`, `wifi()`,
-    `io_config()` and `logs()` (no unauthenticated CDM counterpart) raise
-    `HpPrinterUnsupportedError` without making a CDM request.
+    Protocol: printers that only speak the JSON CDM API (newer firmware)
+    are detected and handled transparently; see the README.
     """
 
     def __init__(
@@ -167,13 +156,8 @@ class HpPrinter:
     async def status(self) -> HpPrinterStatus:
         """Fetch the printer's current operational status.
 
-        This is the one call that decides the protocol. It asks the status
-        endpoint of the protocol known so far (XML while unknown); only if
-        that answers HTTP 404 is the other protocol's status endpoint tried,
-        and whichever answers is kept for every later call. Any other error
-        (another HTTP status, a timeout, a connection or TLS failure) is
-        raised without switching. If both status endpoints fail, the second
-        error is raised from the first.
+        Tries the stored protocol first; on a 404 only, tries the other one
+        and keeps whichever answers.
         """
         is_cdm = self._speaks_cdm()
 
@@ -361,23 +345,9 @@ class HpPrinter:
     ) -> tuple[dict[str, Any], bool]:
         """Request `endpoint`, or `cdm_endpoint` on a CDM printer.
 
-        Returns the document and whether it came from the CDM API. While
-        the protocol is unknown, the XML `endpoint` is requested first; only
-        if it answers HTTP 404 is the protocol checked, once, through
-        :meth:`status` (calls started together wait for that one check):
-
-        - it finds CDM: `cdm_endpoint` is requested instead;
-        - it finds XML: the 404 is raised;
-        - it fails with an HTTP error: the 404 is raised with that error
-          attached as context, and the client stays on XML until
-          :meth:`status` finds another protocol, so the check is not
-          repeated after every 404;
-        - it fails otherwise (timeout, connection, TLS, parse error): that
-          error is raised and the protocol stays unknown.
-
-        `cdm_endpoint` is `None` for data the CDM API does not have: on a
-        CDM printer that raises `HpPrinterUnsupportedError` without a
-        request.
+        Returns the document and whether it came from CDM. While the protocol
+        is unknown, a 404 from `endpoint` triggers one status check. A
+        `cdm_endpoint` of `None` means CDM has no counterpart.
         """
         if self._cdm:
             return await self._request_cdm(endpoint, cdm_endpoint), True
@@ -388,17 +358,13 @@ class HpPrinter:
             if self._cdm is not None or ex.status != HTTPStatus.NOT_FOUND:
                 raise
             async with self._detection_lock:
-                # A call that waited here reuses the detection that ran first.
                 if self._cdm is None:
                     try:
                         await self.status()
-                    except HpPrinterHttpError:
-                        # Keep XML until `status()` itself finds another
-                        # protocol, so a failing status endpoint is not checked
-                        # again after every 404; `status()` still tries both.
+                    except HpPrinterHttpError as status_err:
+                        # Stay on XML; only `status()` may switch later.
                         self._cdm = False
-                        raise ex  # noqa: B904 - status error kept as context
-            # `status()` just stored the protocol; read it anew, not narrowed.
+                        raise ex from status_err
             if not self._speaks_cdm():
                 raise
             return await self._request_cdm(endpoint, cdm_endpoint), True
@@ -465,7 +431,7 @@ class HpPrinter:
         """
         if document is None:
             return None
-        if not self._cdm:
+        if not self._speaks_cdm():
             return parser(document)
         return cdm_parser(document) if cdm_parser is not None else None
 

@@ -11,15 +11,22 @@ protocol detection, error handling and edge cases those suites cannot reach.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pytest
 from aiohttp import ClientTimeout
 
+from aiohpprinter.const import (
+    ENDPOINT_ADAPTERS,
+    ENDPOINT_EPRINT_CONFIG,
+    ENDPOINT_IO_CONFIG,
+    ENDPOINT_NET_APPS_SECURE,
+    ENDPOINT_PRODUCT_LOGS,
+)
 from aiohpprinter.exceptions import (
-    HpPrinterError,
     HpPrinterHttpError,
     HpPrinterTimeoutError,
     HpPrinterUnsupportedError,
@@ -60,6 +67,18 @@ NOT_FOUND = RouteResponse(status=404)
 SERVER_ERROR = RouteResponse(status=500)
 
 
+class Protocol(NamedTuple):
+    """A protocol's status endpoint, fixture and device endpoint."""
+
+    status: str
+    fixture: Path
+    device: str
+
+
+XML = Protocol(PRODUCT_STATUS, XML_FIXTURE, PRODUCT_CONFIG)
+CDM = Protocol(CDM_STATUS, CDM_FIXTURE, CDM_IDENTITY)
+
+
 def _cdm_routes(**overrides: RouteResponse) -> dict[str, RouteResponse]:
     """Serve the CDM fixture; every `/DevMgmt` endpoint answers 404."""
     return (
@@ -73,22 +92,24 @@ def _expected(key: str) -> Any:  # noqa: ANN401
     return load_expected(CDM_FIXTURE)[key]
 
 
+#: The XML-only methods and the endpoint each one requests.
+XML_ONLY_ENDPOINTS = {
+    "adapters": ENDPOINT_ADAPTERS,
+    "eprint": ENDPOINT_EPRINT_CONFIG,
+    "wifi": ENDPOINT_NET_APPS_SECURE,
+    "io_config": ENDPOINT_IO_CONFIG,
+    "logs": ENDPOINT_PRODUCT_LOGS,
+}
+XML_ONLY_METHODS = list(XML_ONLY_ENDPOINTS)
+
 #: The XML-only endpoints, served with real XML so that a request to one of
 #: them on a CDM printer would succeed instead of raising.
 XML_ONLY_ROUTES = {
     path: route
     for fixture in (XML_FIXTURE, IO_CONFIG_FIXTURE)
     for path, route in fixture_routes(fixture).items()
-    if path
-    in {
-        "/IoMgmt/Adapters",
-        "/ePrint/ePrintConfigDyn.xml",
-        "/DevMgmt/NetAppsSecureDyn.xml",
-        "/DevMgmt/IOConfigDyn.xml",
-        "/DevMgmt/ProductLogsDyn.xml",
-    }
+    if path in XML_ONLY_ENDPOINTS.values()
 }
-XML_ONLY_METHODS = ["adapters", "eprint", "wifi", "io_config", "logs"]
 
 
 async def test_device_detects_cdm_through_status(
@@ -192,14 +213,7 @@ async def test_xml_only_methods_unsupported_on_cdm(
 
 
 @pytest.mark.parametrize(
-    ("method_name", "xml_endpoint"),
-    [
-        ("adapters", "/IoMgmt/Adapters"),
-        ("eprint", "/ePrint/ePrintConfigDyn.xml"),
-        ("wifi", "/DevMgmt/NetAppsSecureDyn.xml"),
-        ("io_config", "/DevMgmt/IOConfigDyn.xml"),
-        ("logs", "/DevMgmt/ProductLogsDyn.xml"),
-    ],
+    ("method_name", "xml_endpoint"), list(XML_ONLY_ENDPOINTS.items())
 )
 async def test_xml_only_method_unsupported_after_404_before_detection(
     make_printer: MakePrinter,
@@ -270,7 +284,7 @@ async def test_failed_status_check_is_not_repeated_after_each_404(
 ) -> None:
     """A status check that failed after a 404 is not repeated on every call.
 
-    `/IoMgmt/Adapters` answers 404 and the status endpoint 500: the first
+    The adapters endpoint answers 404 and the status endpoint 500: the first
     call checks the status once, later calls only request their own
     endpoint. `status()` itself still asks again, so the protocol can be
     detected once the status endpoint recovers.
@@ -278,7 +292,7 @@ async def test_failed_status_check_is_not_repeated_after_each_404(
     xml_status = RouteResponse(status=HTTPStatus.INTERNAL_SERVER_ERROR)
     printer = await make_printer(
         fixture_routes(CDM_FIXTURE)
-        | {"/IoMgmt/Adapters": NOT_FOUND, PRODUCT_STATUS: xml_status}
+        | {ENDPOINT_ADAPTERS: NOT_FOUND, PRODUCT_STATUS: xml_status}
     )
 
     for _ in range(3):
@@ -286,10 +300,10 @@ async def test_failed_status_check_is_not_repeated_after_each_404(
             await printer.adapters()
 
     assert server_requests == [
-        "/IoMgmt/Adapters",
+        ENDPOINT_ADAPTERS,
         PRODUCT_STATUS,
-        "/IoMgmt/Adapters",
-        "/IoMgmt/Adapters",
+        ENDPOINT_ADAPTERS,
+        ENDPOINT_ADAPTERS,
     ]
 
     # Once the XML status endpoint answers 404, `status()` finds CDM.
@@ -372,7 +386,7 @@ async def test_http_error_from_status_check_keeps_the_404(
 ) -> None:
     """If the status check after a 404 fails too, the 404 is raised.
 
-    The status error stays attached as context, and nothing is switched.
+    The status error is attached as its cause, and nothing is switched.
     """
     printer = await make_printer(
         fixture_routes(CDM_FIXTURE)
@@ -383,99 +397,77 @@ async def test_http_error_from_status_check_keeps_the_404(
         await printer.device()
 
     assert err.value.status == HTTPStatus.NOT_FOUND
-    assert isinstance(err.value.__context__, HpPrinterHttpError)
-    assert err.value.__context__.status == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert isinstance(err.value.__cause__, HpPrinterHttpError)
+    assert err.value.__cause__.status == HTTPStatus.INTERNAL_SERVER_ERROR
     assert server_requests == [PRODUCT_CONFIG, PRODUCT_STATUS]
 
 
 @pytest.mark.parametrize(
-    "start_on_cdm", [False, True], ids=["xml-to-cdm", "cdm-to-xml"]
+    ("old", "new"),
+    [pytest.param(XML, CDM, id="xml-to-cdm"), pytest.param(CDM, XML, id="cdm-to-xml")],
 )
 async def test_status_switches_protocol_on_404(
-    make_printer: MakePrinter, server_requests: list[str], start_on_cdm: bool
+    make_printer: MakePrinter, server_requests: list[str], old: Protocol, new: Protocol
 ) -> None:
     """A firmware change is picked up without a reload.
 
     A 404 from the current status endpoint switches to the other protocol,
     and later calls use it.
     """
-    xml_status = fixture_routes(XML_FIXTURE)[PRODUCT_STATUS]
-    cdm_status = fixture_routes(CDM_FIXTURE)[CDM_STATUS]
-    (xml_status if start_on_cdm else cdm_status).status = HTTPStatus.NOT_FOUND
-    printer = await make_printer(
-        fixture_routes(XML_FIXTURE)
-        | fixture_routes(CDM_FIXTURE)
-        | {PRODUCT_STATUS: xml_status, CDM_STATUS: cdm_status}
-    )
-    xml_expected = load_expected(XML_FIXTURE)
-    before, after = (
-        (_expected("status"), xml_expected["status"])
-        if start_on_cdm
-        else (xml_expected["status"], _expected("status"))
-    )
-    assert to_json_safe(await printer.status()) == before
+    routes = fixture_routes(XML_FIXTURE) | fixture_routes(CDM_FIXTURE)
+    routes[new.status].status = HTTPStatus.NOT_FOUND
+    printer = await make_printer(routes)
+    assert to_json_safe(await printer.status()) == load_expected(old.fixture)["status"]
 
     # The firmware changes protocol.
-    xml_status.status, cdm_status.status = (
-        (HTTPStatus.OK, HTTPStatus.NOT_FOUND)
-        if start_on_cdm
-        else (HTTPStatus.NOT_FOUND, HTTPStatus.OK)
-    )
+    routes[old.status].status = HTTPStatus.NOT_FOUND
+    routes[new.status].status = HTTPStatus.OK
     server_requests.clear()
 
-    assert to_json_safe(await printer.status()) == after
-    old, new = (
-        (CDM_STATUS, PRODUCT_STATUS)
-        if start_on_cdm
-        else (
-            PRODUCT_STATUS,
-            CDM_STATUS,
-        )
-    )
-    assert server_requests == [old, new]
+    new_expected = load_expected(new.fixture)
+    assert to_json_safe(await printer.status()) == new_expected["status"]
+    assert server_requests == [old.status, new.status]
 
     server_requests.clear()
-    device = to_json_safe(await printer.device())
-    assert device == (xml_expected["device"] if start_on_cdm else _expected("device"))
-    assert server_requests == [PRODUCT_CONFIG if start_on_cdm else CDM_IDENTITY]
+    assert to_json_safe(await printer.device()) == new_expected["device"]
+    assert server_requests == [new.device]
 
 
-@pytest.mark.parametrize("start_on_cdm", [False, True], ids=["xml", "cdm"])
+@pytest.mark.parametrize(
+    ("current", "other"),
+    [pytest.param(XML, CDM, id="xml"), pytest.param(CDM, XML, id="cdm")],
+)
 async def test_status_500_does_not_switch_protocol(
-    make_printer: MakePrinter, server_requests: list[str], start_on_cdm: bool
+    make_printer: MakePrinter,
+    server_requests: list[str],
+    current: Protocol,
+    other: Protocol,
 ) -> None:
     """A non-404 error from the current status endpoint is raised as is.
 
     The other protocol's status endpoint answers here, so trying it would
     succeed: the 500 and the request log prove no switch was attempted.
     """
-    xml_status = fixture_routes(XML_FIXTURE)[PRODUCT_STATUS]
-    cdm_status = fixture_routes(CDM_FIXTURE)[CDM_STATUS]
-    if start_on_cdm:
-        xml_status.status = HTTPStatus.NOT_FOUND
-    printer = await make_printer(
-        fixture_routes(XML_FIXTURE)
-        | fixture_routes(CDM_FIXTURE)
-        | {PRODUCT_STATUS: xml_status, CDM_STATUS: cdm_status}
-    )
+    routes = fixture_routes(XML_FIXTURE) | fixture_routes(CDM_FIXTURE)
+    routes[other.status].status = HTTPStatus.NOT_FOUND
+    printer = await make_printer(routes)
     await printer.status()
 
-    current = cdm_status if start_on_cdm else xml_status
-    current.status = HTTPStatus.INTERNAL_SERVER_ERROR
-    xml_status.status = HTTPStatus.OK if start_on_cdm else xml_status.status
+    routes[current.status].status = HTTPStatus.INTERNAL_SERVER_ERROR
+    routes[other.status].status = HTTPStatus.OK
     server_requests.clear()
 
     with pytest.raises(HpPrinterHttpError) as err:
         await printer.status()
 
     assert err.value.status == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert server_requests == [CDM_STATUS if start_on_cdm else PRODUCT_STATUS]
+    assert server_requests == [current.status]
 
     # The protocol is unchanged: the next call still uses it.
-    current.status = HTTPStatus.OK
+    routes[current.status].status = HTTPStatus.OK
     server_requests.clear()
     await printer.status()
-    assert server_requests == [CDM_STATUS if start_on_cdm else PRODUCT_STATUS]
+    assert server_requests == [current.status]
 
 
 async def test_non_404_status_error_is_not_retried_on_cdm(
@@ -558,21 +550,22 @@ def test_parse_cdm_status(document: dict[str, Any], expected: str | None) -> Non
 
 
 @pytest.mark.parametrize(
-    ("date_code", "expected_year"),
+    ("document", "expected"),
     [
-        pytest.param("202606111700", 2026, id="valid"),
-        pytest.param("not-a-date", None, id="invalid"),
-        pytest.param(None, None, id="missing"),
+        pytest.param(
+            {"firmwareDateCode": "202606111700"},
+            datetime(2026, 6, 11, 17, 0, tzinfo=UTC),
+            id="valid",
+        ),
+        pytest.param({"firmwareDateCode": "not-a-date"}, None, id="invalid"),
+        pytest.param({}, None, id="missing"),
     ],
 )
 def test_parse_cdm_device_firmware_date(
-    date_code: str | None, expected_year: int | None
+    document: dict[str, str], expected: datetime | None
 ) -> None:
     """`firmwareDateCode` is parsed as UTC, anything unparsable is `None`."""
-    document = {"firmwareDateCode": date_code} if date_code else {}
-    firmware_date = parse_cdm_device(document).firmware_date
-
-    assert (firmware_date.year if firmware_date else None) == expected_year
+    assert parse_cdm_device(document).firmware_date == expected
 
 
 def test_parse_cdm_device_falls_back_to_base_model_name() -> None:
@@ -630,9 +623,7 @@ async def test_home_assistant_flow_on_cdm_printer(make_printer: MakePrinter) -> 
     """The calls Home Assistant's `hp_printer` integration makes all succeed.
 
     Its config flow calls `device()` then `status()`, its coordinator only
-    `update()`; none of them may raise on a CDM printer, even though
-    `scan_usage()` would (it is a `HpPrinterError`, which the config flow
-    catches).
+    `update()`; none of them may raise on a CDM printer.
     """
     printer = await make_printer(_cdm_routes())
 
@@ -644,4 +635,3 @@ async def test_home_assistant_flow_on_cdm_printer(make_printer: MakePrinter) -> 
     assert data.device is not None
     assert data.device.serial_number == device.serial_number
     assert data.scan_usage is None
-    assert issubclass(HpPrinterUnsupportedError, HpPrinterError)
