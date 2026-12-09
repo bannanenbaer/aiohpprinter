@@ -88,10 +88,6 @@ def _cdm_routes(**overrides: RouteResponse) -> dict[str, RouteResponse]:
     )
 
 
-def _expected(key: str) -> Any:  # noqa: ANN401
-    return load_expected(CDM_FIXTURE)[key]
-
-
 #: The XML-only methods and the endpoint each one requests.
 XML_ONLY_ENDPOINTS = {
     "adapters": ENDPOINT_ADAPTERS,
@@ -122,11 +118,11 @@ async def test_device_detects_cdm_through_status(
     """
     printer = await make_printer(_cdm_routes())
 
-    assert to_json_safe(await printer.device()) == _expected("device")
+    assert to_json_safe(await printer.device()) == load_expected(CDM_FIXTURE)["device"]
     assert server_requests == [PRODUCT_CONFIG, PRODUCT_STATUS, CDM_STATUS, CDM_IDENTITY]
 
     server_requests.clear()
-    assert to_json_safe(await printer.status()) == _expected("status")
+    assert to_json_safe(await printer.status()) == load_expected(CDM_FIXTURE)["status"]
     assert server_requests == [CDM_STATUS]
 
 
@@ -136,7 +132,10 @@ async def test_consumables_fall_back_to_cdm_before_detection(
     """`consumables()` as the first call still falls back to CDM."""
     printer = await make_printer(_cdm_routes())
 
-    assert to_json_safe(await printer.consumables()) == _expected("consumables")
+    assert (
+        to_json_safe(await printer.consumables())
+        == load_expected(CDM_FIXTURE)["consumables"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -149,7 +148,7 @@ async def test_usage_methods_fall_back_to_cdm(
     printer = await make_printer(_cdm_routes())
     method: Callable[[], Awaitable[object]] = getattr(printer, method_name)
 
-    assert to_json_safe(await method()) == _expected(method_name)
+    assert to_json_safe(await method()) == load_expected(CDM_FIXTURE)[method_name]
 
 
 @pytest.mark.parametrize(
@@ -167,7 +166,9 @@ async def test_usage_methods_reuse_supplied_cdm_document(
         printer, method_name
     )
 
-    assert to_json_safe(await method(document)) == _expected(method_name)
+    assert (
+        to_json_safe(await method(document)) == load_expected(CDM_FIXTURE)[method_name]
+    )
 
 
 async def test_scan_usage_unsupported_on_cdm(make_printer: MakePrinter) -> None:
@@ -309,7 +310,7 @@ async def test_failed_status_check_is_not_repeated_after_each_404(
     # Once the XML status endpoint answers 404, `status()` finds CDM.
     xml_status.status = HTTPStatus.NOT_FOUND
     server_requests.clear()
-    assert to_json_safe(await printer.status()) == _expected("status")
+    assert to_json_safe(await printer.status()) == load_expected(CDM_FIXTURE)["status"]
     with pytest.raises(HpPrinterUnsupportedError):
         await printer.adapters()
     assert server_requests == [PRODUCT_STATUS, CDM_STATUS]
@@ -329,8 +330,8 @@ async def test_concurrent_calls_detect_the_protocol_once(
 
     device, consumables = await asyncio.gather(printer.device(), printer.consumables())
 
-    assert to_json_safe(device) == _expected("device")
-    assert to_json_safe(consumables) == _expected("consumables")
+    assert to_json_safe(device) == load_expected(CDM_FIXTURE)["device"]
+    assert to_json_safe(consumables) == load_expected(CDM_FIXTURE)["consumables"]
     assert server_requests.count(PRODUCT_STATUS) == 1
     assert server_requests.count(CDM_STATUS) == 1
 
@@ -518,7 +519,7 @@ async def test_update_cdm_tolerates_missing_optional_endpoints(
     data = await printer.update()
 
     assert data.online is True
-    assert to_json_safe(data.status) == _expected("status")
+    assert to_json_safe(data.status) == load_expected(CDM_FIXTURE)["status"]
     assert data.device is None
     assert data.consumables == {}
     assert data.genuine_supplies_only is None
