@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -132,6 +133,8 @@ class HpPrinter:
         self._session = session
         # `None` until detected: whether the printer only speaks the JSON CDM API.
         self._cdm: bool | None = None
+        # Lets calls started together on a fresh client share one detection.
+        self._detection_lock = asyncio.Lock()
 
     @property
     def base_url(self) -> str:
@@ -361,7 +364,7 @@ class HpPrinter:
         Returns the document and whether it came from the CDM API. While
         the protocol is unknown, the XML `endpoint` is requested first; only
         if it answers HTTP 404 is the protocol checked, once, through
-        :meth:`status`:
+        :meth:`status` (calls started together wait for that one check):
 
         - it finds CDM: `cdm_endpoint` is requested instead;
         - it finds XML: the 404 is raised;
@@ -384,14 +387,17 @@ class HpPrinter:
         except HpPrinterHttpError as ex:
             if self._cdm is not None or ex.status != HTTPStatus.NOT_FOUND:
                 raise
-            try:
-                await self.status()
-            except HpPrinterHttpError:
-                # Keep XML until `status()` itself finds another protocol, so
-                # a failing status endpoint is not checked again after every
-                # 404; `status()` still tries both on each call.
-                self._cdm = False
-                raise ex  # noqa: B904 - the status error stays attached as context
+            async with self._detection_lock:
+                # A call that waited here reuses the detection that ran first.
+                if self._cdm is None:
+                    try:
+                        await self.status()
+                    except HpPrinterHttpError:
+                        # Keep XML until `status()` itself finds another
+                        # protocol, so a failing status endpoint is not checked
+                        # again after every 404; `status()` still tries both.
+                        self._cdm = False
+                        raise ex  # noqa: B904 - status error kept as context
             # `status()` just stored the protocol; read it anew, not narrowed.
             if not self._speaks_cdm():
                 raise

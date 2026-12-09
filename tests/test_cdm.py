@@ -10,6 +10,7 @@ protocol detection, error handling and edge cases those suites cannot reach.
 
 from __future__ import annotations
 
+import asyncio
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -298,6 +299,26 @@ async def test_failed_status_check_is_not_repeated_after_each_404(
     with pytest.raises(HpPrinterUnsupportedError):
         await printer.adapters()
     assert server_requests == [PRODUCT_STATUS, CDM_STATUS]
+
+
+async def test_concurrent_calls_detect_the_protocol_once(
+    make_printer: MakePrinter, server_requests: list[str]
+) -> None:
+    """Calls started together on a fresh client share one detection.
+
+    Both XML endpoints answer 404 at once while the status check is slowed
+    down, so the second call is still waiting when the first one detects
+    CDM: it must reuse that result instead of checking the status again.
+    """
+    xml_status = RouteResponse(status=HTTPStatus.NOT_FOUND, delay=0.1)
+    printer = await make_printer(_cdm_routes(**{PRODUCT_STATUS: xml_status}))
+
+    device, consumables = await asyncio.gather(printer.device(), printer.consumables())
+
+    assert to_json_safe(device) == _expected("device")
+    assert to_json_safe(consumables) == _expected("consumables")
+    assert server_requests.count(PRODUCT_STATUS) == 1
+    assert server_requests.count(CDM_STATUS) == 1
 
 
 async def test_unreachable_printer_is_not_requested_twice(
