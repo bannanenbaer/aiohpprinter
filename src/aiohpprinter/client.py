@@ -360,12 +360,21 @@ class HpPrinter:
 
         Returns the document and whether it came from the CDM API. While
         the protocol is unknown, the XML `endpoint` is requested first; only
-        if it answers HTTP 404 is the protocol checked through
-        :meth:`status`. If that shows a CDM printer, `cdm_endpoint` is
-        requested instead; otherwise the 404 is raised, with an HTTP error
-        from the status check attached as context. `cdm_endpoint` is `None`
-        for data the CDM API does not have: on a CDM printer that raises
-        `HpPrinterUnsupportedError` without a request.
+        if it answers HTTP 404 is the protocol checked, once, through
+        :meth:`status`:
+
+        - it finds CDM: `cdm_endpoint` is requested instead;
+        - it finds XML: the 404 is raised;
+        - it fails with an HTTP error: the 404 is raised with that error
+          attached as context, and the client stays on XML until
+          :meth:`status` finds another protocol, so the check is not
+          repeated after every 404;
+        - it fails otherwise (timeout, connection, TLS, parse error): that
+          error is raised and the protocol stays unknown.
+
+        `cdm_endpoint` is `None` for data the CDM API does not have: on a
+        CDM printer that raises `HpPrinterUnsupportedError` without a
+        request.
         """
         if self._cdm:
             return await self._request_cdm(endpoint, cdm_endpoint), True
@@ -378,6 +387,10 @@ class HpPrinter:
             try:
                 await self.status()
             except HpPrinterHttpError:
+                # Keep XML until `status()` itself finds another protocol, so
+                # a failing status endpoint is not checked again after every
+                # 404; `status()` still tries both on each call.
+                self._cdm = False
                 raise ex  # noqa: B904 - the status error stays attached as context
             # `status()` just stored the protocol; read it anew, not narrowed.
             if not self._speaks_cdm():

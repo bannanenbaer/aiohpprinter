@@ -253,7 +253,7 @@ async def test_no_status_request_when_xml_call_succeeds(
 async def test_failing_status_endpoint_is_not_requested_by_other_methods(
     make_printer: MakePrinter, server_requests: list[str]
 ) -> None:
-    """A status endpoint answering 500 is not retried before every call."""
+    """A method whose XML endpoint answers never touches the status endpoint."""
     printer = await make_printer(
         fixture_routes(XML_FIXTURE) | {PRODUCT_STATUS: SERVER_ERROR}
     )
@@ -262,6 +262,42 @@ async def test_failing_status_endpoint_is_not_requested_by_other_methods(
     await printer.device()
 
     assert server_requests == [PRODUCT_CONFIG, PRODUCT_CONFIG]
+
+
+async def test_failed_status_check_is_not_repeated_after_each_404(
+    make_printer: MakePrinter, server_requests: list[str]
+) -> None:
+    """A status check that failed after a 404 is not repeated on every call.
+
+    `/IoMgmt/Adapters` answers 404 and the status endpoint 500: the first
+    call checks the status once, later calls only request their own
+    endpoint. `status()` itself still asks again, so the protocol can be
+    detected once the status endpoint recovers.
+    """
+    xml_status = RouteResponse(status=HTTPStatus.INTERNAL_SERVER_ERROR)
+    printer = await make_printer(
+        fixture_routes(CDM_FIXTURE)
+        | {"/IoMgmt/Adapters": NOT_FOUND, PRODUCT_STATUS: xml_status}
+    )
+
+    for _ in range(3):
+        with pytest.raises(HpPrinterHttpError):
+            await printer.adapters()
+
+    assert server_requests == [
+        "/IoMgmt/Adapters",
+        PRODUCT_STATUS,
+        "/IoMgmt/Adapters",
+        "/IoMgmt/Adapters",
+    ]
+
+    # Once the XML status endpoint answers 404, `status()` finds CDM.
+    xml_status.status = HTTPStatus.NOT_FOUND
+    server_requests.clear()
+    assert to_json_safe(await printer.status()) == _expected("status")
+    with pytest.raises(HpPrinterUnsupportedError):
+        await printer.adapters()
+    assert server_requests == [PRODUCT_STATUS, CDM_STATUS]
 
 
 async def test_unreachable_printer_is_not_requested_twice(
